@@ -1166,6 +1166,8 @@
 
     if (view === 'dashboard') {
       html += `${sep}<span class="breadcrumb-current">Dashboard</span>`;
+    } else if (view === 'vehicle-sector') {
+      html += `${sep}<span class="breadcrumb-current">Vehicle Sector</span>`;
     } else if (view === 'trucks') {
       html += `${sep}<span class="breadcrumb-current">Trucks / Vehicles</span>`;
     } else if (view === 'truck-profile') {
@@ -1189,6 +1191,8 @@
 
   function updateSidebarCounters() {
     const stats = computeSummaryStats();
+    const vsCount = $('#nav-count-vehicle-sector');
+    if (vsCount) vsCount.textContent = stats.totalTrucks;
     $('#nav-count-trucks').textContent = stats.totalTrucks;
     $('#nav-count-drivers').textContent = stats.totalDrivers;
     const alertBadge = $('#nav-alert-docs');
@@ -1206,6 +1210,9 @@
     switch (state.currentView) {
       case 'dashboard':
         renderDashboard();
+        break;
+      case 'vehicle-sector':
+        renderVehicleSector();
         break;
       case 'trucks':
         renderTrucksView();
@@ -1246,31 +1253,42 @@
   /* -------------------------------------------------------------------
      RENDER: DASHBOARD OVERVIEW
      ------------------------------------------------------------------- */
+  function renderVehicleSector() {
+    const grid = $('#vehicle-sector-grid');
+    if (!grid) return;
+    const trucks = state.data.trucks || [];
+    if (trucks.length === 0) {
+      grid.innerHTML = renderEmptyState({
+        icon: 'truck',
+        title: 'No vehicles in Vehicle Sector',
+        desc: 'Add your first vehicle to see it here.',
+        actionLabel: 'Add New Truck',
+        actionAttr: 'data-action="open-add-truck"'
+      });
+      return;
+    }
+    grid.innerHTML = trucks
+      .map((t) => {
+        const ins = getExpiryInfo(t.insurance && t.insurance.expiryDate);
+        return `
+          <button type="button" class="kpi-card" data-open-truck="${escapeHtml(t.id)}">
+            <div class="kpi-top">
+              <span class="kpi-label">${escapeHtml(t.type || 'Vehicle')}</span>
+              <span class="kpi-icon kpi-icon-blue"><i data-lucide="truck"></i></span>
+            </div>
+            <div class="vehicle-tile-plate">${escapeHtml(t.plate)}</div>
+            <div class="kpi-foot vehicle-tile-foot">
+              <span>${escapeHtml(t.name)}</span>
+              <span class="status-badge ${ins.className}"><span class="status-dot"></span>${escapeHtml(ins.shortText)}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
   function renderDashboard() {
     const stats = computeSummaryStats();
-
-    // Vehicle Number Tiles (before KPI cards)
-    const vehicleTilesEl = $('#dashboard-vehicle-tiles');
-    if (vehicleTilesEl) {
-      vehicleTilesEl.innerHTML = (state.data.trucks || [])
-        .map((t) => {
-          const ins = getExpiryInfo(t.insurance && t.insurance.expiryDate);
-          return `
-            <button type="button" class="kpi-card" data-open-truck="${escapeHtml(t.id)}">
-              <div class="kpi-top">
-                <span class="kpi-label">${escapeHtml(t.type || 'Vehicle')}</span>
-                <span class="kpi-icon kpi-icon-blue"><i data-lucide="truck"></i></span>
-              </div>
-              <div class="vehicle-tile-plate">${escapeHtml(t.plate)}</div>
-              <div class="kpi-foot vehicle-tile-foot">
-                <span>${escapeHtml(t.name)}</span>
-                <span class="status-badge ${ins.className}"><span class="status-dot"></span>${escapeHtml(ins.shortText)}</span>
-              </div>
-            </button>
-          `;
-        })
-        .join('');
-    }
 
     // KPI Cards
     const kpiHtml = `

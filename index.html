@@ -235,6 +235,17 @@
           </li>
         </ul>
 
+        <p class="nav-section-label">Vehicle Sector</p>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item" data-nav="vehicle-sector">
+              <i data-lucide="truck"></i>
+              <span>Vehicle Sector</span>
+              <span class="nav-count" id="nav-count-vehicle-sector">0</span>
+            </button>
+          </li>
+        </ul>
+
         <p class="nav-section-label">Fleet Management</p>
         <ul class="nav-list">
           <li>
@@ -346,11 +357,6 @@
             </div>
           </header>
 
-          <!-- Fleet Vehicle Tiles -->
-          <div class="kpi-grid fleet-tiles-grid" id="dashboard-vehicle-tiles" aria-label="Fleet vehicles">
-            <!-- Populated by JS -->
-          </div>
-
           <!-- Summary KPI Cards -->
           <div class="kpi-grid" id="dashboard-kpis">
             <!-- Populated by JS -->
@@ -422,6 +428,26 @@
             </div>
             <div id="dashboard-recent-trucks"></div>
           </article>
+        </section>
+
+        <!-- View 1b: Vehicle Sector -->
+        <section id="view-vehicle-sector" class="page-view" aria-labelledby="vehicle-sector-title" hidden>
+          <header class="page-header">
+            <div>
+              <h1 id="vehicle-sector-title" class="page-title">Vehicle Sector</h1>
+              <p class="page-subtitle">Click any vehicle number tile to inspect its full profile, insurance, and documents.</p>
+            </div>
+            <div class="page-actions" data-admin-only>
+              <button type="button" class="btn btn-primary" data-action="open-add-truck">
+                <i data-lucide="plus"></i>
+                <span>Add Truck</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="kpi-grid fleet-tiles-grid" id="vehicle-sector-grid" aria-label="Vehicle Sector Tiles">
+            <!-- Populated by JS -->
+          </div>
         </section>
 
         <!-- View 2: Trucks / Vehicles -->
