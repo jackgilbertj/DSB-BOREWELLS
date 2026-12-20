@@ -3065,6 +3065,19 @@ textarea.form-control {
 }
 
 @media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+  .app-main,
+  .content-area,
+  .card {
+    min-width: 0;
+  }
+  .table-wrap {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
   .topbar {
     padding: 0 var(--space-2);
     gap: var(--space-1);
@@ -3080,6 +3093,13 @@ textarea.form-control {
   }
   .content-area {
     padding: var(--space-2);
+  }
+  .page-header {
+    align-items: flex-start;
+  }
+  .page-actions {
+    width: 100%;
+    flex-wrap: wrap;
   }
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3101,8 +3121,16 @@ textarea.form-control {
   .detail-span-2 {
     grid-column: auto;
   }
+  .form-control {
+    font-size: 16px;
+  }
   .toolbar {
     padding: var(--space-2);
+  }
+  .toolbar-left,
+  .toolbar-right {
+    width: 100%;
+    flex-wrap: wrap;
   }
   .search-field {
     max-width: none;
@@ -3111,6 +3139,26 @@ textarea.form-control {
   select.select-auto {
     flex: 1;
     min-width: 130px;
+  }
+  .modal {
+    max-height: calc(100dvh - 24px);
+    border-radius: var(--radius-lg);
+  }
+  .modal-tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .modal-footer {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .modal-footer-right {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .preview-body iframe {
+    height: 60dvh;
   }
   .toast-container {
     left: var(--space-2);
@@ -3126,11 +3174,29 @@ textarea.form-control {
   .kpi-grid {
     grid-template-columns: 1fr;
   }
+  .doc-summary-chips {
+    grid-template-columns: 1fr;
+  }
   .topbar-center {
     display: none;
   }
   .page-title {
     font-size: 20px;
+  }
+  .page-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .modal-overlay {
+    padding: var(--space-1);
+  }
+  .modal-header,
+  .modal-body,
+  .modal-footer {
+    padding: var(--space-2);
+  }
+  .login-page {
+    min-height: 100dvh;
   }
   .login-form-panel {
     padding: var(--space-2);
