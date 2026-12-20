@@ -394,8 +394,7 @@
           <header class="page-header">
             <div>
               <h1 id="vehicle-sector-title" class="page-title">Vehicle Sector</h1>
-              <p class="page-subtitle">Select a category or click any vehicle tile to inspect its profile and documents.
-              </p>
+              <p class="page-subtitle">Select a category or click any vehicle tile to inspect its profile. Long-press (mobile) or right-click (laptop) a tile to move it between Trucks, Cars, and Bikes.</p>
             </div>
             <div class="page-actions" data-admin-only>
               <button type="button" class="btn btn-primary" data-action="open-add-truck">
@@ -840,6 +839,7 @@
               <div class="form-group">
                 <label for="truck-type">Vehicle Type</label>
                 <select id="truck-type" class="form-control">
+                  <option value="Truck">Truck</option>
                   <option value="Borewell Rig Truck">Borewell Rig Truck</option>
                   <option value="Compressor Truck">Compressor Truck</option>
                   <option value="Support Lorry">Support Lorry</option>
@@ -1083,6 +1083,52 @@
             <span>Download</span>
           </a>
           <button type="button" class="btn btn-secondary" data-close-modal="preview-modal">Close</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Quick Move Vehicle Category Modal -->
+  <div id="move-category-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="move-cat-title" hidden>
+    <div class="modal modal-sm">
+      <header class="modal-header">
+        <div>
+          <h2 id="move-cat-title" class="modal-title">Move Vehicle Category</h2>
+          <p id="move-cat-subtitle" class="modal-subtitle">—</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="move-category-modal" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="move-category-list" id="move-category-options">
+          <button type="button" class="move-category-option" data-move-cat="Truck">
+            <span class="kpi-icon kpi-icon-blue"><i data-lucide="truck"></i></span>
+            <span class="move-category-text">
+              <strong>Truck</strong>
+              <span>Move to Trucks section</span>
+            </span>
+          </button>
+          <button type="button" class="move-category-option" data-move-cat="Car">
+            <span class="kpi-icon kpi-icon-green"><i data-lucide="car"></i></span>
+            <span class="move-category-text">
+              <strong>Car</strong>
+              <span>Move to Cars section</span>
+            </span>
+          </button>
+          <button type="button" class="move-category-option" data-move-cat="Two-Wheeler">
+            <span class="kpi-icon kpi-icon-amber"><i data-lucide="bike"></i></span>
+            <span class="move-category-text">
+              <strong>Two-Wheeler / Bike</strong>
+              <span>Move to Bikes section</span>
+            </span>
+          </button>
+        </div>
+      </div>
+      <footer class="modal-footer">
+        <div class="modal-footer-left"></div>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-secondary" data-close-modal="move-category-modal">Cancel</button>
         </div>
       </footer>
     </div>

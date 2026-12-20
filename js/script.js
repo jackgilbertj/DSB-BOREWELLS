@@ -2823,6 +2823,22 @@
     }
   }
 
+  let moveCategoryTruckId = null;
+
+  function openMoveCategoryModal(truckId) {
+    if (!isAdmin()) return;
+    const truck = getTruckById(truckId);
+    if (!truck) return;
+    moveCategoryTruckId = truckId;
+    $('#move-cat-subtitle').textContent = `${truck.plate} · ${truck.name} (Currently: ${truck.type || 'Vehicle'})`;
+    const currentCat = getVehicleCategory(truck.type).key;
+    $$('#move-category-options [data-move-cat]').forEach((btn) => {
+      const targetCat = getVehicleCategory(btn.getAttribute('data-move-cat')).key;
+      btn.classList.toggle('is-current', targetCat === currentCat);
+    });
+    openModal('move-category-modal');
+  }
+
   function deleteTruck(truckId) {
     const truck = getTruckById(truckId);
     if (!truck) return;
@@ -3461,7 +3477,67 @@
         return;
       }
 
-      // Global search result clicks
+      // Quick Move Vehicle Category (Long-press on mobile, Right-click on laptop)
+    let longPressTimer = null;
+    let longPressStart = null;
+    let suppressNextTruckClick = false;
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!isAdmin()) return;
+      const tile = e.target.closest('[data-open-truck]');
+      if (!tile || e.button === 2) return;
+      longPressStart = { x: e.clientX, y: e.clientY };
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        suppressNextTruckClick = true;
+        openMoveCategoryModal(tile.getAttribute('data-open-truck'));
+      }, 500);
+    });
+
+    document.addEventListener('pointermove', (e) => {
+      if (!longPressTimer || !longPressStart) return;
+      if (Math.hypot(e.clientX - longPressStart.x, e.clientY - longPressStart.y) > 10) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    });
+
+    ['pointerup', 'pointercancel', 'scroll'].forEach((evt) => {
+      document.addEventListener(evt, () => {
+        if (longPressTimer) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      }, true);
+    });
+
+    document.addEventListener('contextmenu', (e) => {
+      if (!isAdmin()) return;
+      const tile = e.target.closest('[data-open-truck]');
+      if (!tile) return;
+      e.preventDefault();
+      openMoveCategoryModal(tile.getAttribute('data-open-truck'));
+    });
+
+    const moveCatOptions = $('#move-category-options');
+    if (moveCatOptions) {
+      moveCatOptions.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-move-cat]');
+        if (!btn || !moveCategoryTruckId || !isAdmin()) return;
+        const newType = btn.getAttribute('data-move-cat');
+        const truck = getTruckById(moveCategoryTruckId);
+        if (!truck) return;
+        truck.type = newType;
+        saveData();
+        closeModal('move-category-modal');
+        renderCurrentView();
+        showToast(`Moved ${truck.plate} to ${newType}.`);
+        moveCategoryTruckId = null;
+      });
+    }
+
+    // Global search result clicks
       const sTruck = target.closest('[data-search-truck]');
       if (sTruck) {
         $('#global-search-results').hidden = true;
@@ -3672,6 +3748,10 @@
       // Open Truck / Driver Profile
       const openTruckEl = target.closest('[data-open-truck]');
       if (openTruckEl) {
+        if (suppressNextTruckClick) {
+          suppressNextTruckClick = false;
+          return;
+        }
         navigateTo('truck-profile', { truckId: openTruckEl.getAttribute('data-open-truck') });
         return;
       }

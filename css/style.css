@@ -3765,3 +3765,52 @@ body.role-user [data-admin-only] {
     font-size: 20px;
   }
 }
+
+/* Quick Move Vehicle Category Modal */
+.move-category-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.move-category-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 12px var(--space-2);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.move-category-option:hover,
+.move-category-option.is-current {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.move-category-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.move-category-text strong {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.move-category-text span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+[data-open-truck] {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
