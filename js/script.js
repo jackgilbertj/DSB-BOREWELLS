@@ -4177,7 +4177,7 @@
     if (!panel || !fab || !form || !input || !messagesEl) return;
 
     let botLang = 'en-IN';
-    let voiceReplyEnabled = false;
+    let voiceReplyEnabled = true;
     let recognition = null;
     let isListening = false;
     let userTypingTimer = null;
@@ -4190,13 +4190,36 @@
       if (botAvatar) botAvatar.classList.toggle('is-speaking', Boolean(active));
     }
 
+    function pickBestVoice(lang) {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (voices.length === 0) return null;
+      const exact = voices.find((v) => v.lang && v.lang.toLowerCase() === lang.toLowerCase());
+      if (exact) return exact;
+      const prefix = lang.split('-')[0].toLowerCase();
+      const partial = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
+      if (partial) return partial;
+      return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en')) || voices[0];
+    }
+
     function speakText(text) {
-      if (!voiceReplyEnabled || !('speechSynthesis' in window)) return;
+      if (!voiceReplyEnabled || !('speechSynthesis' in window) || !text) return;
       try {
         window.speechSynthesis.cancel();
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
         const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = botLang;
+        const voice = pickBestVoice(botLang);
+        if (voice) {
+          utter.voice = voice;
+          utter.lang = voice.lang;
+        } else {
+          utter.lang = 'en-IN';
+        }
         utter.rate = 1;
+        utter.pitch = 1;
+        utter.volume = 1;
         utter.onstart = () => setBotSpeaking(true);
         utter.onend = () => setBotSpeaking(false);
         utter.onerror = () => setBotSpeaking(false);
@@ -4219,6 +4242,9 @@
     }
 
     function appendMessage(sender, htmlContent, speakPlainText = '') {
+      if (sender === 'agent' && speakPlainText) {
+        speakText(speakPlainText);
+      }
       if (sender === 'agent' && messagesEl.children.length > 0) {
         const typingBubble = showTypingBubble();
         setTimeout(() => {
@@ -4230,9 +4256,6 @@
           messagesEl.appendChild(msg);
           messagesEl.scrollTop = messagesEl.scrollHeight;
           refreshIcons();
-          if (speakPlainText) {
-            speakText(speakPlainText);
-          }
         }, 220);
         return;
       }
@@ -4243,9 +4266,6 @@
       messagesEl.appendChild(msg);
       messagesEl.scrollTop = messagesEl.scrollHeight;
       refreshIcons();
-      if (sender === 'agent' && speakPlainText) {
-        speakText(speakPlainText);
-      }
     }
 
     function renderTruckBotCard(truck) {
