@@ -1,4 +1,4 @@
-import { list, put } from '@vercel/blob';
+import { get, put } from '@vercel/blob';
 
 const BLOB_PATH = 'dsb-fleet-data.json';
 
@@ -25,21 +25,10 @@ function parseBasicAuth(req) {
 }
 
 async function readFleetBlob() {
-  const { blobs } = await list({ prefix: BLOB_PATH, limit: 1 });
-  if (!blobs || blobs.length === 0) return null;
-
-  const target = blobs.find((b) => b.pathname === BLOB_PATH) || blobs[0];
-  const res = await fetch(target.url, {
-    headers: {
-      Authorization: `Bearer ${process.env.BLOB_READ_WRITE_TOKEN}`
-    },
-    cache: 'no-store'
-  });
-
-  if (!res.ok) {
-    throw new Error(`Failed to read blob: ${res.status}`);
-  }
-  return res.json();
+  const result = await get(BLOB_PATH, { access: 'private' });
+  if (!result || result.statusCode !== 200 || !result.stream) return null;
+  const text = await new Response(result.stream).text();
+  return JSON.parse(text);
 }
 
 export default async function handler(req, res) {
