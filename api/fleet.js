@@ -4,7 +4,8 @@ const BLOB_PATH = 'dsb-fleet-data.json';
 
 const USERS = {
   jack: { password: process.env.DSB_ADMIN_PASSWORD || 'Dsb@123', role: 'admin' },
-  user: { password: process.env.DSB_USER_PASSWORD || '1234', role: 'user' }
+  user: { password: process.env.DSB_USER_PASSWORD || '1234', role: 'user' },
+  dsb: { password: process.env.DSB_VIEWER_PASSWORD || 'dsb123', role: 'user' }
 };
 
 function parseBasicAuth(req) {
