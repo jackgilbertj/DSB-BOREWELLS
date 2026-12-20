@@ -704,25 +704,15 @@
   }
 
   function loadData() {
+    // Online-only mode: remove any legacy localStorage fleet data so all devices stay 100% server-synced
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.DATA);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.trucks) && Array.isArray(parsed.drivers)) {
-          state.data = {
-            companyName: parsed.companyName || 'DSB BOREWELLS',
-            trucks: parsed.trucks,
-            drivers: parsed.drivers
-          };
-          return;
-        }
-      }
-    } catch (err) {
-      console.warn('Could not read saved data from LocalStorage:', err);
+      localStorage.removeItem('dsb_borewells_data_v1');
+      localStorage.removeItem('dsb_borewells_data_v2');
+      localStorage.removeItem('dsb_borewells_data_v3');
+    } catch {
+      // ignore storage access issues
     }
-    // First-time load: seed demo data
     state.data = buildSampleData();
-    saveData(false, false);
   }
 
   function isAdmin() {
@@ -751,8 +741,8 @@
   let cloudSyncTimer = null;
   let isSyncingCloud = false;
 
-  async function pushToCloud() {
-    if (!isAdmin() || !state.auth || !state.auth.token) return;
+  async function pushToCloud(notifyOnError = true) {
+    if (!isAdmin() || !state.auth || !state.auth.token) return false;
     try {
       const res = await fetch('/api/fleet', {
         method: 'PUT',
@@ -767,9 +757,18 @@
         if (result && result.updatedAt) {
           state.cloudUpdatedAt = result.updatedAt;
         }
+        return true;
       }
+      if (notifyOnError) {
+        showToast('Could not save to cloud server. Please check connection.', 'error');
+      }
+      return false;
     } catch (err) {
-      console.warn('Cloud push skipped/failed:', err);
+      console.warn('Cloud push failed:', err);
+      if (notifyOnError) {
+        showToast('Offline: changes could not be saved to server.', 'error');
+      }
+      return false;
     }
   }
 
@@ -797,7 +796,11 @@
         applyRoleUI();
       }
       if (payload && payload.empty && isAdmin()) {
-        await pushToCloud();
+        state.data = buildSampleData();
+        await pushToCloud(false);
+        syncBranding();
+        renderCurrentView();
+        refreshIcons();
         return;
       }
       if (payload && !payload.empty && payload.data && Array.isArray(payload.data.trucks)) {
@@ -809,7 +812,6 @@
             trucks: payload.data.trucks,
             drivers: Array.isArray(payload.data.drivers) ? payload.data.drivers : []
           };
-          localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(state.data));
           const anyModalOpen = $$('.modal-overlay').some((m) => !m.hidden);
           if (!anyModalOpen) {
             syncBranding();
@@ -817,12 +819,12 @@
             refreshIcons();
           }
           if (notifyOnChange) {
-            showToast('Live fleet data updated by Admin.', 'info');
+            showToast('Live fleet data updated from server.', 'info');
           }
         }
       }
     } catch (err) {
-      console.warn('Cloud sync skipped/failed:', err);
+      console.warn('Cloud sync failed:', err);
     } finally {
       isSyncingCloud = false;
     }
@@ -835,7 +837,7 @@
       if (!document.hidden && isAuthenticated()) {
         syncFromCloud(true);
       }
-    }, 10000);
+    }, 5000);
   }
 
   function stopLiveSync() {
@@ -845,20 +847,11 @@
     }
   }
 
-  function saveData(notifyOnQuota = true, syncCloud = true) {
-    try {
-      localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(state.data));
-      if (syncCloud && isAdmin()) {
-        pushToCloud();
-      }
-      return true;
-    } catch (err) {
-      console.error('LocalStorage save failed:', err);
-      if (notifyOnQuota) {
-        showToast('Storage limit reached. Try removing large document attachments.', 'error');
-      }
-      return false;
+  function saveData(notifyOnError = true, syncCloud = true) {
+    if (syncCloud && isAdmin()) {
+      pushToCloud(notifyOnError);
     }
+    return true;
   }
 
   function readStoredAuth() {
@@ -3189,7 +3182,6 @@
               trucks: payload.data.trucks,
               drivers: Array.isArray(payload.data.drivers) ? payload.data.drivers : []
             };
-            localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(state.data));
           }
         } else if (res.status === 401) {
           verifiedRole = null;
