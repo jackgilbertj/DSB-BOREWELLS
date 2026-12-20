@@ -901,8 +901,12 @@ textarea.form-control {
   min-height: 100vh;
   display: flex;
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(var(--login-grid-dot) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-image:
+    linear-gradient(rgba(11, 18, 32, 0.72), rgba(11, 18, 32, 0.82)),
+    url('../assets/images/dsb-logo.jpg');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
 }
 
 .login-shell {
@@ -914,6 +918,12 @@ textarea.form-control {
 
 .login-brand-panel {
   background-color: var(--bg-sidebar);
+  background-image:
+    linear-gradient(180deg, rgba(11, 18, 32, 0.78), rgba(11, 18, 32, 0.88)),
+    url('../assets/images/dsb-logo.jpg');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
   color: var(--text-sidebar-strong);
   padding: var(--space-6);
   display: flex;
