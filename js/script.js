@@ -50,6 +50,7 @@
       drivers: []
     },
     auth: null,
+    loginLogs: [],
     cloudUpdatedAt: 0,
     currentView: 'dashboard',
     selectedTruckId: null,
@@ -797,6 +798,12 @@
         state.auth.role = payload.role;
         applyRoleUI();
       }
+      if (payload && Array.isArray(payload.loginLogs)) {
+        state.loginLogs = payload.loginLogs;
+        if (state.currentView === 'admin-access') {
+          renderAdminLoginLogs();
+        }
+      }
       if (payload && payload.empty && isAdmin()) {
         state.data = buildSampleData();
         await pushToCloud(false);
@@ -1118,6 +1125,10 @@
      NAVIGATION & VIEW SWITCHING
      ------------------------------------------------------------------- */
   function navigateTo(view, options = {}) {
+    if (view === 'admin-access' && !isAdmin()) {
+      showToast('Admin access only.', 'warning');
+      view = 'dashboard';
+    }
     state.currentView = view;
 
     if (options.truckId !== undefined) state.selectedTruckId = options.truckId;
@@ -1170,6 +1181,8 @@
       html += `${sep}<span class="breadcrumb-current">Dashboard</span>`;
     } else if (view === 'vehicle-sector') {
       html += `${sep}<span class="breadcrumb-current">Vehicle Sector</span>`;
+    } else if (view === 'admin-access') {
+      html += `${sep}<span class="breadcrumb-current">Admin Access</span>`;
     } else if (view === 'trucks') {
       html += `${sep}<span class="breadcrumb-current">Trucks / Vehicles</span>`;
     } else if (view === 'truck-profile') {
@@ -1215,6 +1228,9 @@
         break;
       case 'vehicle-sector':
         renderVehicleSector();
+        break;
+      case 'admin-access':
+        renderAdminAccessView();
         break;
       case 'trucks':
         renderTrucksView();
@@ -3294,7 +3310,7 @@
       btn.innerHTML = `<span>Signing in…</span>`;
 
       try {
-        const res = await fetch('/api/fleet', {
+        const res = await fetch('/api/fleet?login=1', {
           method: 'GET',
           headers: { Authorization: `Basic ${token}` },
           cache: 'no-store'
@@ -3303,6 +3319,9 @@
         if (res.ok) {
           const payload = await res.json();
           verifiedRole = payload.role;
+          if (payload && Array.isArray(payload.loginLogs)) {
+            state.loginLogs = payload.loginLogs;
+          }
           if (payload && !payload.empty && payload.data && Array.isArray(payload.data.trucks)) {
             state.cloudUpdatedAt = Number(payload.updatedAt || 0);
             state.data = {
@@ -4503,6 +4522,497 @@
   }
 
   /* -------------------------------------------------------------------
+     ADMIN ACCESS: LOGIN ACTIVITY LOG & SMART DOCUMENT AGENT
+     ------------------------------------------------------------------- */
+  function renderAdminLoginLogs() {
+    const container = $('#admin-login-logs-container');
+    if (!container) return;
+    const logs = state.loginLogs || [];
+    if (logs.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'history',
+        title: 'No login events recorded yet',
+        desc: 'Every sign-in by jack, user, or dsb will appear here with date, time, and device.'
+      });
+      return;
+    }
+
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>User ID</th>
+            <th>Role</th>
+            <th>Date &amp; Time</th>
+            <th>Device</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${logs
+            .map((log) => {
+              const dt = new Date(log.timestamp);
+              const when = Number.isNaN(dt.getTime())
+                ? '—'
+                : dt.toLocaleString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true
+                  });
+              const roleBadge =
+                log.role === 'admin'
+                  ? `<span class="status-badge status-valid"><span class="status-dot"></span>Admin</span>`
+                  : `<span class="status-badge status-warning"><span class="status-dot"></span>User (View Only)</span>`;
+              return `<tr>
+                <td><strong>${escapeHtml(log.userId)}</strong></td>
+                <td>${roleBadge}</td>
+                <td class="tabular">${escapeHtml(when)}</td>
+                <td class="cell-sub">${escapeHtml(log.device || '—')}</td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  function populateAgentVehicleSelect(selectedValue = '') {
+    const sel = $('#agent-target-vehicle');
+    if (!sel) return;
+    const trucks = state.data.trucks || [];
+    const opts = trucks.map(
+      (t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.plate)} — ${escapeHtml(t.name)}</option>`
+    );
+    opts.push('<option value="__new__">+ Create New Vehicle</option>');
+    sel.innerHTML = opts.join('');
+    if (selectedValue) sel.value = selectedValue;
+  }
+
+  function toggleAgentFormFields() {
+    const docType = $('#agent-doc-type')?.value || 'insurance';
+    const targetVal = $('#agent-target-vehicle')?.value || '';
+    const isDriver = docType === 'driver_licence';
+    const isNewVehicle = !isDriver && targetVal === '__new__';
+
+    if ($('#agent-target-vehicle-group')) $('#agent-target-vehicle-group').hidden = isDriver;
+    if ($('#agent-driver-name-group')) $('#agent-driver-name-group').hidden = !isDriver;
+    if ($('#agent-new-plate-group')) $('#agent-new-plate-group').hidden = !isNewVehicle;
+    if ($('#agent-new-vehicle-type-group')) $('#agent-new-vehicle-type-group').hidden = !isNewVehicle;
+  }
+
+  function renderAdminAccessView() {
+    if (!isAdmin()) return;
+    renderAdminLoginLogs();
+    populateAgentVehicleSelect();
+    toggleAgentFormFields();
+  }
+
+  function initAdminAccess() {
+    const dropzone = $('#agent-dropzone');
+    const fileInput = $('#agent-file-input');
+    const statusBox = $('#agent-status-box');
+    const resultForm = $('#agent-result-form');
+    const resetBtn = $('#agent-reset-btn');
+    const refreshLogsBtn = $('#refresh-login-logs-btn');
+    const clearLogsBtn = $('#clear-login-logs-btn');
+
+    let pendingAttachment = null;
+
+    function loadExternalScript(src) {
+      return new Promise((resolve, reject) => {
+        if (document.querySelector(`script[src="${src}"]`)) {
+          resolve();
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = () => reject(new Error(`Failed to load ${src}`));
+        document.head.appendChild(s);
+      });
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function compressImageDataUrl(dataUrl, maxBytes = 240 * 1024) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const maxDim = 1400;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          let quality = 0.78;
+          let out = canvas.toDataURL('image/jpeg', quality);
+          while (out.length * 0.75 > maxBytes && quality > 0.4) {
+            quality -= 0.1;
+            out = canvas.toDataURL('image/jpeg', quality);
+          }
+          resolve(out);
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    async function extractPdfText(file) {
+      await loadExternalScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+      const pdfjs = window.pdfjsLib;
+      if (!pdfjs) return '';
+      pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const buf = await file.arrayBuffer();
+      const doc = await pdfjs.getDocument({ data: buf }).promise;
+      let text = '';
+      const pages = Math.min(doc.numPages, 4);
+      for (let i = 1; i <= pages; i += 1) {
+        const page = await doc.getPage(i);
+        const content = await page.getTextContent();
+        text += ' ' + content.items.map((it) => it.str).join(' ');
+      }
+      return text;
+    }
+
+    async function extractImageText(dataUrl) {
+      await loadExternalScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js');
+      if (!window.Tesseract) return '';
+      const { data } = await window.Tesseract.recognize(dataUrl, 'eng');
+      return (data && data.text) || '';
+    }
+
+    function parseIndianDate(str) {
+      const m = str.match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+      if (!m) return '';
+      const [, dd, mm, yyyy] = m;
+      const y = Number(yyyy);
+      const mo = Number(mm);
+      const d = Number(dd);
+      if (y < 1990 || y > 2050 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function analyzeDocumentText(rawText, fileName = '') {
+      const text = `${rawText || ''} ${fileName}`.replace(/\s+/g, ' ');
+      const lower = text.toLowerCase();
+
+      // 1. Detect Document Type
+      let docType = 'other';
+      if (/(driving\s*licen[cs]e|dl\s*no|learner.*licen|transport.*hmv|authorisation to drive)/i.test(lower)) {
+        docType = 'driver_licence';
+      } else if (/(policy\s*no|certificate of insurance|new india|united india|royal sundaram|shriram general|national insurance|iffco|bajaj allianz|hdfc ergo|icici lombard|oriental insurance|idv|own damage)/i.test(lower)) {
+        docType = 'insurance';
+      } else if (/(registration\s*certificate|form\s*23|rc\s*book|chassis\s*no|engine\s*no|registering authority|date of regn)/i.test(lower)) {
+        docType = 'rc';
+      } else if (/(pollution|puc\b|emission)/i.test(lower)) {
+        docType = 'puc';
+      } else if (/(fitness\s*certificate|form\s*38|\bfc\b)/i.test(lower)) {
+        docType = 'fitness';
+      } else if (/(road\s*tax|mv\s*tax|tax\s*receipt)/i.test(lower)) {
+        docType = 'road_tax';
+      } else if (/(national\s*permit)/i.test(lower)) {
+        docType = 'national_permit';
+      } else if (/(state\s*permit|goods\s*carriage\s*permit)/i.test(lower)) {
+        docType = 'state_permit';
+      }
+
+      // 2. Detect Vehicle Registration Plate
+      const plateMatches = text.toUpperCase().match(/\b[A-Z]{2}[\s-]?\d{1,2}[\s-]?[A-Z]{1,3}[\s-]?\d{3,4}\b/g) || [];
+      let detectedPlate = '';
+      let matchedTruck = null;
+      for (const rawPlate of plateMatches) {
+        const norm = rawPlate.replace(/[^A-Z0-9]/g, '');
+        const found = (state.data.trucks || []).find(
+          (t) => (t.plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === norm
+        );
+        if (found) {
+          matchedTruck = found;
+          detectedPlate = found.plate;
+          break;
+        }
+        if (!detectedPlate && norm.length >= 8) {
+          detectedPlate = rawPlate.replace(/\s+/g, '-');
+        }
+      }
+
+      // 3. Detect Document / Policy / Licence Number
+      let docNumber = '';
+      const policyMatch = text.match(/(?:Policy\s*(?:No|Number)|Certificate\s*No|Receipt\s*No|DL\s*No|Licence\s*No)\s*[:.#-]?\s*([A-Z0-9\/-]{6,26})/i);
+      if (policyMatch) docNumber = policyMatch[1].trim();
+
+      // 4. Detect Insurer / Authority
+      let insurer = '';
+      const insurers = [
+        'The New India Assurance Co. Ltd.',
+        'United India Insurance Co. Ltd.',
+        'Royal Sundaram General Insurance',
+        'Shriram General Insurance Co. Ltd.',
+        'National Insurance Co. Ltd.',
+        'IFFCO-TOKIO General Insurance',
+        'Bajaj Allianz General Insurance',
+        'HDFC ERGO General Insurance',
+        'ICICI Lombard General Insurance',
+        'Oriental Insurance Co. Ltd.'
+      ];
+      for (const ins of insurers) {
+        if (lower.includes(ins.split(' ')[0].toLowerCase()) && lower.includes(ins.split(' ')[1].toLowerCase())) {
+          insurer = ins;
+          break;
+        }
+      }
+
+      // 5. Detect Dates (Issue & Expiry)
+      const dateMatches = text.match(/\b\d{2}[\/\-]\d{2}[\/\-]\d{4}\b/g) || [];
+      const parsedDates = [...new Set(dateMatches.map(parseIndianDate).filter(Boolean))].sort();
+      const issueDate = parsedDates[0] || '';
+      const expiryDate = parsedDates.length > 1 ? parsedDates[parsedDates.length - 1] : '';
+
+      return { docType, matchedTruck, detectedPlate, docNumber, insurer, issueDate, expiryDate };
+    }
+
+    async function handleAgentFile(file) {
+      if (!file || !isAdmin()) return;
+      statusBox.hidden = false;
+      resultForm.hidden = true;
+      statusBox.textContent = `Analyzing "${file.name}"... Please wait.`;
+
+      try {
+        let rawDataUrl = await readFileAsDataUrl(file);
+        let extractedText = '';
+
+        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+          statusBox.textContent = `Reading PDF "${file.name}"...`;
+          extractedText = await extractPdfText(file);
+        } else if (file.type.startsWith('image/')) {
+          statusBox.textContent = `Running OCR scan on image "${file.name}"...`;
+          rawDataUrl = await compressImageDataUrl(rawDataUrl);
+          extractedText = await extractImageText(rawDataUrl);
+        }
+
+        const approxBytes = Math.round(rawDataUrl.length * 0.75);
+        pendingAttachment = approxBytes <= MAX_ATTACHMENT_BYTES
+          ? { name: file.name, size: approxBytes, type: file.type || 'application/octet-stream', dataUrl: rawDataUrl }
+          : null;
+
+        const analysis = analyzeDocumentText(extractedText, file.name);
+        populateAgentVehicleSelect(analysis.matchedTruck ? analysis.matchedTruck.id : '__new__');
+
+        $('#agent-doc-type').value = analysis.docType;
+        $('#agent-new-plate').value = analysis.detectedPlate || '';
+        $('#agent-doc-number').value = analysis.docNumber || '';
+        $('#agent-insurer').value = analysis.insurer || '';
+        $('#agent-issue-date').value = analysis.issueDate || '';
+        $('#agent-expiry-date').value = analysis.expiryDate || '';
+        $('#agent-driver-name').value = '';
+        toggleAgentFormFields();
+
+        const attachNote = pendingAttachment
+          ? 'File ready to attach.'
+          : 'File is over 300 KB so details will be saved without embedding the raw file.';
+        statusBox.innerHTML = `<strong>Analysis Complete:</strong> Detected <strong>${escapeHtml(analysis.docType.replace('_', ' ').toUpperCase())}</strong>${analysis.matchedTruck ? ` for <strong>${escapeHtml(analysis.matchedTruck.plate)}</strong>` : ''}. ${attachNote}`;
+        resultForm.hidden = false;
+        refreshIcons();
+      } catch (err) {
+        console.error('Smart Document Agent error:', err);
+        statusBox.textContent = 'Could not auto-read this file. Please fill in the fields below manually.';
+        populateAgentVehicleSelect();
+        toggleAgentFormFields();
+        resultForm.hidden = false;
+      }
+    }
+
+    if (fileInput) {
+      fileInput.addEventListener('change', (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) handleAgentFile(f);
+        fileInput.value = '';
+      });
+    }
+
+    if (dropzone) {
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropzone.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evt) => {
+        dropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove('is-dragover');
+        });
+      });
+      dropzone.addEventListener('drop', (e) => {
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) handleAgentFile(f);
+      });
+    }
+
+    $('#agent-doc-type')?.addEventListener('change', toggleAgentFormFields);
+    $('#agent-target-vehicle')?.addEventListener('change', toggleAgentFormFields);
+
+    resetBtn?.addEventListener('click', () => {
+      pendingAttachment = null;
+      statusBox.hidden = true;
+      resultForm.hidden = true;
+      resultForm.reset();
+    });
+
+    resultForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!isAdmin()) return;
+
+      const docType = $('#agent-doc-type').value;
+      const docNumber = $('#agent-doc-number').value.trim();
+      const insurer = $('#agent-insurer').value.trim();
+      const issueDate = $('#agent-issue-date').value;
+      const expiryDate = $('#agent-expiry-date').value;
+
+      if (docType === 'driver_licence') {
+        const driverName = $('#agent-driver-name').value.trim() || 'New Driver';
+        state.data.drivers.unshift({
+          id: uid('drv'),
+          name: driverName,
+          phone: '',
+          address: '',
+          licenceNumber: docNumber,
+          licenceType: 'HMV / Transport',
+          licenceIssueDate: issueDate,
+          licenceExpiryDate: expiryDate,
+          assignedTruckId: '',
+          emergencyContact: '',
+          notes: insurer ? `Authority: ${insurer}` : '',
+          createdAt: toISODateLocal(getTodayLocal())
+        });
+        saveData();
+        showToast(`Added driver "${driverName}" with licence to live server.`);
+        resultForm.hidden = true;
+        statusBox.hidden = true;
+        pendingAttachment = null;
+        renderCurrentView();
+        return;
+      }
+
+      const targetVal = $('#agent-target-vehicle').value;
+      let truck = targetVal !== '__new__' ? getTruckById(targetVal) : null;
+
+      if (!truck) {
+        const newPlate = ($('#agent-new-plate').value || '').trim().toUpperCase();
+        if (!newPlate) {
+          showToast('Please enter a vehicle plate number.', 'warning');
+          return;
+        }
+        const newType = $('#agent-new-vehicle-type').value || 'Borewell Rig Truck';
+        truck = {
+          id: uid('trk'),
+          plate: newPlate,
+          name: newPlate,
+          model: '',
+          type: newType,
+          notes: '',
+          createdAt: toISODateLocal(getTodayLocal()),
+          insurance: {
+            company: docType === 'insurance' ? insurer : '',
+            agentName: '',
+            agentContact: '',
+            policyNumber: docType === 'insurance' ? docNumber : '',
+            startDate: docType === 'insurance' ? issueDate : '',
+            expiryDate: docType === 'insurance' ? expiryDate : ''
+          },
+          documents: []
+        };
+        state.data.trucks.unshift(truck);
+      }
+
+      const typeLabels = {
+        insurance: 'Insurance',
+        rc: 'Registration Certificate (RC)',
+        puc: 'PUC Certificate',
+        fitness: 'Fitness Certificate',
+        road_tax: 'Road Tax',
+        national_permit: 'National Permit',
+        state_permit: 'State Permit',
+        other: 'Other Document'
+      };
+      const label = typeLabels[docType] || 'Document';
+      if (!Array.isArray(truck.documents)) truck.documents = [];
+
+      const existingIdx = truck.documents.findIndex((d) => d.typeKey === docType);
+      const newDoc = {
+        id: existingIdx >= 0 ? truck.documents[existingIdx].id : uid('doc'),
+        typeKey: docType,
+        category: label,
+        name: label,
+        number: docNumber,
+        issueDate,
+        expiryDate,
+        attachment: pendingAttachment || (existingIdx >= 0 ? truck.documents[existingIdx].attachment : null),
+        isCustom: docType === 'rc' || docType === 'other'
+      };
+
+      if (existingIdx >= 0) {
+        truck.documents[existingIdx] = newDoc;
+      } else {
+        truck.documents.push(newDoc);
+      }
+
+      if (docType === 'insurance') {
+        truck.insurance = {
+          ...(truck.insurance || {}),
+          company: insurer || (truck.insurance && truck.insurance.company) || '',
+          policyNumber: docNumber || (truck.insurance && truck.insurance.policyNumber) || '',
+          startDate: issueDate || (truck.insurance && truck.insurance.startDate) || '',
+          expiryDate: expiryDate || (truck.insurance && truck.insurance.expiryDate) || ''
+        };
+      }
+
+      saveData();
+      showToast(`Saved ${label} to ${truck.plate} and synced live!`);
+      resultForm.hidden = true;
+      statusBox.hidden = true;
+      pendingAttachment = null;
+      renderCurrentView();
+    });
+
+    refreshLogsBtn?.addEventListener('click', () => {
+      syncFromCloud(false);
+      showToast('Login activity refreshed.', 'info');
+    });
+
+    clearLogsBtn?.addEventListener('click', async () => {
+      if (!isAdmin() || !state.auth || !state.auth.token) return;
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'DELETE',
+          headers: { Authorization: `Basic ${state.auth.token}` }
+        });
+        if (res.ok) {
+          state.loginLogs = [];
+          renderAdminLoginLogs();
+          showToast('Login activity log cleared.', 'info');
+        }
+      } catch (err) {
+        console.warn('Clear logs failed:', err);
+      }
+    });
+  }
+
+  /* -------------------------------------------------------------------
      INITIALIZATION
      ------------------------------------------------------------------- */
   function init() {
@@ -4511,6 +5021,7 @@
     syncBranding();
     bindEvents();
     initHelpBot();
+    initAdminAccess();
     refreshIcons();
 
     // Sync immediately when returning to the tab

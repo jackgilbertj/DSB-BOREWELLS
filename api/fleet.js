@@ -1,6 +1,7 @@
 import { get, put } from '@vercel/blob';
 
 const BLOB_PATH = 'dsb-fleet-data.json';
+const LOGIN_LOGS_PATH = 'dsb-login-logs.json';
 
 const USERS = {
   jack: { password: process.env.DSB_ADMIN_PASSWORD || 'Dsb@123', role: 'admin' },
@@ -25,11 +26,52 @@ function parseBasicAuth(req) {
   }
 }
 
-async function readFleetBlob() {
-  const result = await get(BLOB_PATH, { access: 'private' });
-  if (!result || result.statusCode !== 200 || !result.stream) return null;
-  const text = await new Response(result.stream).text();
-  return JSON.parse(text);
+async function readJsonBlob(path) {
+  try {
+    const result = await get(path, { access: 'private' });
+    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    const text = await new Response(result.stream).text();
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function writeJsonBlob(path, payload) {
+  await put(path, JSON.stringify(payload), {
+    access: 'private',
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    contentType: 'application/json',
+    cacheControlMaxAge: 0
+  });
+}
+
+function summarizeUserAgent(ua = '') {
+  const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua);
+  const device = isMobile ? 'Mobile' : 'Laptop / Desktop';
+  let os = 'Unknown OS';
+  if (/android/i.test(ua)) os = 'Android';
+  else if (/iphone|ipad|ipod/i.test(ua)) os = 'iOS';
+  else if (/windows/i.test(ua)) os = 'Windows';
+  else if (/mac os/i.test(ua)) os = 'macOS';
+  else if (/linux/i.test(ua)) os = 'Linux';
+  return `${device} (${os})`;
+}
+
+async function recordLoginEvent(auth, req) {
+  const existing = (await readJsonBlob(LOGIN_LOGS_PATH)) || [];
+  const logs = Array.isArray(existing) ? existing : [];
+  const entry = {
+    id: `log_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    userId: auth.userId,
+    role: auth.role,
+    timestamp: Date.now(),
+    device: summarizeUserAgent(req.headers['user-agent'] || '')
+  };
+  const updated = [entry, ...logs].slice(0, 100);
+  await writeJsonBlob(LOGIN_LOGS_PATH, updated);
+  return updated;
 }
 
 export default async function handler(req, res) {
@@ -46,16 +88,30 @@ export default async function handler(req, res) {
 
   if (req.method === 'GET') {
     try {
-      const stored = await readFleetBlob();
+      const isLoginEvent = req.query && req.query.login === '1';
+      let loginLogs = null;
+      if (isLoginEvent) {
+        loginLogs = await recordLoginEvent(auth, req);
+      } else if (auth.role === 'admin') {
+        loginLogs = (await readJsonBlob(LOGIN_LOGS_PATH)) || [];
+      }
+
+      const stored = await readJsonBlob(BLOB_PATH);
       if (!stored) {
-        return res.status(200).json({ role: auth.role, userId: auth.userId, empty: true });
+        return res.status(200).json({
+          role: auth.role,
+          userId: auth.userId,
+          empty: true,
+          ...(auth.role === 'admin' ? { loginLogs: loginLogs || [] } : {})
+        });
       }
       return res.status(200).json({
         role: auth.role,
         userId: auth.userId,
         empty: false,
         updatedAt: stored.updatedAt || 0,
-        data: stored.data
+        data: stored.data,
+        ...(auth.role === 'admin' ? { loginLogs: loginLogs || [] } : {})
       });
     } catch (err) {
       console.error('GET /api/fleet error:', err);
@@ -84,18 +140,25 @@ export default async function handler(req, res) {
         }
       };
 
-      await put(BLOB_PATH, JSON.stringify(payload), {
-        access: 'private',
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        contentType: 'application/json',
-        cacheControlMaxAge: 0
-      });
+      await writeJsonBlob(BLOB_PATH, payload);
 
       return res.status(200).json({ ok: true, updatedAt: payload.updatedAt });
     } catch (err) {
       console.error('PUT /api/fleet error:', err);
       return res.status(500).json({ error: 'Failed to save fleet data' });
+    }
+  }
+
+  if (req.method === 'DELETE') {
+    if (auth.role !== 'admin') {
+      return res.status(403).json({ error: 'Only Admin can clear login logs' });
+    }
+    try {
+      await writeJsonBlob(LOGIN_LOGS_PATH, []);
+      return res.status(200).json({ ok: true, loginLogs: [] });
+    } catch (err) {
+      console.error('DELETE /api/fleet error:', err);
+      return res.status(500).json({ error: 'Failed to clear login logs' });
     }
   }
 

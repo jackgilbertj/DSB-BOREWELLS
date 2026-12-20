@@ -221,6 +221,18 @@
           </li>
         </ul>
 
+        <div data-admin-only>
+          <p class="nav-section-label">Admin Access</p>
+          <ul class="nav-list">
+            <li>
+              <button type="button" class="nav-item" data-nav="admin-access">
+                <i data-lucide="shield-check"></i>
+                <span>Admin Access</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
         <p class="nav-section-label">Fleet Management</p>
         <ul class="nav-list">
           <li>
@@ -409,6 +421,141 @@
 
           <div class="kpi-grid fleet-tiles-grid" id="vehicle-sector-grid" aria-label="Vehicle Sector Tiles">
             <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <!-- View 1c: Admin Access (Admin Only) -->
+        <section id="view-admin-access" class="page-view" aria-labelledby="admin-access-title" hidden>
+          <header class="page-header">
+            <div>
+              <h1 id="admin-access-title" class="page-title">Admin Access</h1>
+              <p class="page-subtitle">Smart Document Agent (auto-detect &amp; file documents) and live User Login Activity.</p>
+            </div>
+          </header>
+
+          <div class="admin-access-grid">
+            <!-- Card 1: Smart Document Agent -->
+            <article class="card">
+              <div class="card-header">
+                <div class="card-title-row">
+                  <span class="section-icon-badge" aria-hidden="true">
+                    <i data-lucide="sparkles"></i>
+                  </span>
+                  <div>
+                    <h2 class="card-title">Smart Document Agent</h2>
+                    <p class="card-subtitle">Drop any PDF or Photo (RC, Insurance, Licence, PUC, Fitness, Permit) — it auto-detects details and files it.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="agent-dropzone" id="agent-dropzone">
+                <input type="file" id="agent-file-input" accept="application/pdf,image/*" hidden>
+                <i data-lucide="upload-cloud" class="agent-drop-icon"></i>
+                <div class="agent-drop-title">Choose PDF or Image Document</div>
+                <div class="agent-drop-sub">Supports Insurance, Registration Certificate (RC), Driver Licence, PUC, Fitness &amp; Permits</div>
+                <label for="agent-file-input" class="btn btn-primary btn-sm" style="margin-top:8px;cursor:pointer;">
+                  <i data-lucide="file-up"></i>
+                  <span>Select Document</span>
+                </label>
+              </div>
+
+              <div id="agent-status-box" class="agent-status-box" hidden></div>
+
+              <form id="agent-result-form" class="agent-result-form" hidden>
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="agent-doc-type">Detected Document Type</label>
+                    <select id="agent-doc-type" class="form-control">
+                      <option value="insurance">Insurance Policy</option>
+                      <option value="rc">Registration Certificate (RC)</option>
+                      <option value="driver_licence">Driver Licence</option>
+                      <option value="puc">PUC Certificate</option>
+                      <option value="fitness">Fitness Certificate</option>
+                      <option value="road_tax">Road Tax</option>
+                      <option value="national_permit">National Permit</option>
+                      <option value="state_permit">State Permit</option>
+                      <option value="other">Other Document</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group" id="agent-target-vehicle-group">
+                    <label for="agent-target-vehicle">Target Vehicle</label>
+                    <select id="agent-target-vehicle" class="form-control"></select>
+                  </div>
+
+                  <div class="form-group" id="agent-new-plate-group" hidden>
+                    <label for="agent-new-plate">New Vehicle Plate</label>
+                    <input type="text" id="agent-new-plate" class="form-control" placeholder="e.g. KA-01-XX-1234">
+                  </div>
+
+                  <div class="form-group" id="agent-new-vehicle-type-group" hidden>
+                    <label for="agent-new-vehicle-type">New Vehicle Type</label>
+                    <select id="agent-new-vehicle-type" class="form-control">
+                      <option value="Borewell Rig Truck">Borewell Rig Truck</option>
+                      <option value="Compressor Truck">Compressor Truck</option>
+                      <option value="Car">Car</option>
+                      <option value="Bike">Bike</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group" id="agent-driver-name-group" hidden>
+                    <label for="agent-driver-name">Driver Name</label>
+                    <input type="text" id="agent-driver-name" class="form-control" placeholder="Driver full name">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="agent-doc-number">Document / Policy / Licence No.</label>
+                    <input type="text" id="agent-doc-number" class="form-control" placeholder="Auto-detected number">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="agent-insurer">Insurer / Authority / Name</label>
+                    <input type="text" id="agent-insurer" class="form-control" placeholder="e.g. New India Assurance / RTO">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="agent-issue-date">Issue / Start Date</label>
+                    <input type="date" id="agent-issue-date" class="form-control">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="agent-expiry-date">Expiry / Valid Upto Date</label>
+                    <input type="date" id="agent-expiry-date" class="form-control">
+                  </div>
+                </div>
+
+                <div class="agent-actions-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="agent-reset-btn">Clear</button>
+                  <button type="submit" class="btn btn-primary btn-sm" id="agent-apply-btn">
+                    <i data-lucide="check-circle-2"></i>
+                    <span>Approve &amp; Add to Fleet</span>
+                  </button>
+                </div>
+              </form>
+            </article>
+
+            <!-- Card 2: Login Activity Log -->
+            <article class="card">
+              <div class="card-header">
+                <div class="card-title-row">
+                  <span class="section-icon-badge" aria-hidden="true">
+                    <i data-lucide="history"></i>
+                  </span>
+                  <div>
+                    <h2 class="card-title">Login Activity Log</h2>
+                    <p class="card-subtitle">Tracks who signed in (`user`, `dsb`, `jack`), date/time, and device.</p>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn btn-secondary btn-sm" id="refresh-login-logs-btn">
+                    <i data-lucide="refresh-cw"></i>
+                    <span>Refresh</span>
+                  </button>
+                  <button type="button" class="btn btn-danger-outline btn-sm" id="clear-login-logs-btn">Clear</button>
+                </div>
+              </div>
+              <div id="admin-login-logs-container"></div>
+            </article>
           </div>
         </section>
 

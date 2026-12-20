@@ -3846,3 +3846,91 @@ body.role-user [data-admin-only] {
     justify-content: center;
   }
 }
+
+/* Admin Access: Smart Document Agent & Login Activity */
+.admin-access-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.agent-dropzone {
+  margin: var(--space-2) var(--space-3);
+  padding: var(--space-4) var(--space-3);
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.agent-dropzone.is-dragover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.agent-drop-icon {
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+}
+
+.agent-drop-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-drop-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  max-width: 360px;
+}
+
+.agent-status-box {
+  margin: 0 var(--space-3) var(--space-2);
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.agent-result-form {
+  padding: 0 var(--space-3) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.agent-actions-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+
+@media (max-width: 1024px) {
+  .admin-access-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .agent-dropzone {
+    margin: var(--space-2);
+    padding: var(--space-3) var(--space-2);
+  }
+  .agent-status-box {
+    margin: 0 var(--space-2) var(--space-2);
+  }
+  .agent-result-form {
+    padding: 0 var(--space-2) var(--space-2);
+  }
+}
