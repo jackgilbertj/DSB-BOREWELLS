@@ -1344,7 +1344,31 @@
       catCounts[k] = (catCounts[k] || 0) + 1;
     });
 
-    // KPI Cards
+    // Top 4 Compact Category Tiles (Trucks, Cars, Bikes, Drivers)
+    const quickCatEl = $('#dashboard-quick-categories');
+    if (quickCatEl) {
+      const quickTiles = [
+        { key: 'truck', label: 'Trucks', count: catCounts.truck, icon: 'truck', iconClass: 'kpi-icon-blue' },
+        { key: 'car', label: 'Cars', count: catCounts.car, icon: 'car', iconClass: 'kpi-icon-green' },
+        { key: 'two-wheeler', label: 'Bikes', count: catCounts['two-wheeler'], icon: 'bike', iconClass: 'kpi-icon-amber' },
+        { key: 'drivers', label: 'Drivers', count: stats.totalDrivers, icon: 'users', iconClass: 'kpi-icon-slate' }
+      ];
+      quickCatEl.innerHTML = quickTiles
+        .map(
+          (tile) => `
+          <button type="button" class="quick-category-tile" data-dash-cat="${tile.key}">
+            <div class="quick-category-top">
+              <span class="quick-category-name">${tile.label}</span>
+              <span class="kpi-icon ${tile.iconClass}"><i data-lucide="${tile.icon}"></i></span>
+            </div>
+            <div class="quick-category-count">${tile.count}</div>
+          </button>
+        `
+        )
+        .join('');
+    }
+
+    // KPI Cards (Bottom)
     const kpiHtml = `
       <button type="button" class="kpi-card" data-kpi-nav="trucks">
         <div class="kpi-top">
@@ -3473,6 +3497,19 @@
       const tabBtn = target.closest('[data-truck-tab]');
       if (tabBtn) {
         setTruckModalTab(tabBtn.getAttribute('data-truck-tab'));
+        return;
+      }
+
+      // Top 4 Dashboard category tiles
+      const dashCatBtn = target.closest('[data-dash-cat]');
+      if (dashCatBtn) {
+        const cat = dashCatBtn.getAttribute('data-dash-cat');
+        if (cat === 'drivers') {
+          navigateTo('drivers');
+        } else {
+          state.filters.vehicleSectorCategory = cat || 'all';
+          navigateTo('vehicle-sector');
+        }
         return;
       }
 
