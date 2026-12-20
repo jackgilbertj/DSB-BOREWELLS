@@ -10,7 +10,7 @@
      CONSTANTS & CONFIG
      ------------------------------------------------------------------- */
   const STORAGE_KEYS = {
-    DATA: 'dsb_borewells_data_v1',
+    DATA: 'dsb_borewells_data_v2',
     AUTH: 'dsb_borewells_auth_v1',
     THEME: 'dsb_borewells_theme_v1'
   };
@@ -268,337 +268,386 @@
   function buildSampleData() {
     const trucks = [
       {
-        id: 'trk_alpha',
-        plate: 'KA-01-MB-4821',
-        name: 'DSB Rig Alpha',
-        model: 'Ashok Leyland 3520 HG',
+        id: 'trk_ka01ne1688',
+        plate: 'KA-01-NE-1688',
+        name: 'Ashok Leyland U 2523',
+        model: 'Ashok Leyland U 2523 (T 3900MM 6X4 16 CUM)',
         type: 'Borewell Rig Truck',
-        notes: 'High-depth rotary rig (1,500 ft capacity). Primary unit for Bengaluru Rural & Tumakuru sites.',
-        createdAt: offsetDateISO(-180),
+        notes: 'Insured: PROP DSB BOREWELLS | Chassis: MB1HTLHDXKPJG0226 | Engine: JXPZ149749 | IDV: Rs. 59,00,000 | Financier: Shriram Transport & Finance Co Ltd.',
+        createdAt: '2026-03-31',
         insurance: {
-          company: 'New India Assurance',
-          agentName: 'Rajesh Kulkarni',
-          agentContact: '+91 98450 22190',
-          policyNumber: 'NIA/2026/CV/88412',
-          startDate: offsetDateISO(-355),
-          expiryDate: offsetDateISO(10) // Yellow: 10 Days Left (matches example)
+          company: 'The New India Assurance Co. Ltd.',
+          agentName: 'Mrs. Suganya M',
+          agentContact: '+91 94434 28438',
+          policyNumber: '72020031260100000056',
+          startDate: '2026-04-01',
+          expiryDate: '2027-03-31'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: '72020031260100000056',
+            issueDate: '2026-04-01',
+            expiryDate: '2027-03-31',
+            attachment: {
+              name: 'KA-01-NE-1688_PolicySchedule.pdf',
+              size: 74441,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/KA-01-NE-1688_PolicySchedule.pdf'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_ka01mp7764',
+        plate: 'KA-01-MP-7764',
+        name: 'Ashok Leyland AL Taurus 2518IL',
+        model: 'Ashok Leyland AL Taurus 2518IL 193 (2017)',
+        type: 'Borewell Rig Truck',
+        notes: 'Insured: M/S DBS BOREWELLS (Prop I. Jesudass) | Chassis: MB1CTCFD9HEFX4526 | Engine: HFEZ405906 | IDV: Rs. 60,00,000 | Financier: Shriram Transport Finance Co Ltd.',
+        createdAt: '2026-03-20',
+        insurance: {
+          company: 'United India Insurance Co. Ltd.',
+          agentName: 'Selvam G',
+          agentContact: '+91 99525 21330',
+          policyNumber: '0915013125P119834129',
+          startDate: '2026-03-21',
+          expiryDate: '2027-03-20'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: '0915013125P119834129',
+            issueDate: '2026-03-21',
+            expiryDate: '2027-03-20',
+            attachment: {
+              name: 'KA-01-MP-7764_PolicySchedule.pdf',
+              size: 192041,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/KA-01-MP-7764_PolicySchedule.pdf'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_ka01nb4935',
+        plate: 'KA-01-NB-4935',
+        name: 'Ashok Leyland Multi Axle 2523',
+        model: 'Ashok Leyland Multi Axle A/L 2523 (2019)',
+        type: 'Borewell Rig Truck',
+        notes: 'Insured: Smt. Daisy Vinoliya Mary | Chassis: MB1HTLQR2KQLP0128 | Engine: KLQZ006513 | IDV: Rs. 37,00,000.',
+        createdAt: '2026-03-20',
+        insurance: {
+          company: 'National Insurance Co. Ltd.',
+          agentName: 'Mr Suresh Aditiya M',
+          agentContact: '+91 94876 16288',
+          policyNumber: '501302312510003038',
+          startDate: '2026-03-20',
+          expiryDate: '2027-03-19'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: '501302312510003038',
+            issueDate: '2026-03-20',
+            expiryDate: '2027-03-19',
+            attachment: {
+              name: 'KA-01-NB-4935_PolicySchedule.pdf',
+              size: 817970,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/KA-01-NB-4935_PolicySchedule.pdf'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_ka01al5699',
+        plate: 'KA-01-AL-5699',
+        name: 'Ashok Leyland AL 2518 Compressor',
+        model: 'Ashok Leyland AL 2518 Compressor (2017)',
+        type: 'Compressor Truck',
+        notes: 'Insured: Mr. Subramania Uvaraj | Chassis: MB1CTCHDXHEBY3513 | Engine: HBEZ417877 | IDV: Rs. 64,00,000 | Financier: Sundaram Finance Limited.',
+        createdAt: '2026-03-10',
+        insurance: {
+          company: 'Royal Sundaram General Insurance Co. Ltd.',
+          agentName: 'Sankar P',
+          agentContact: '+91 99650 15029',
+          policyNumber: 'VOC0573633000106',
+          startDate: '2026-03-13',
+          expiryDate: '2027-03-12'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: 'VOC0573633000106',
+            issueDate: '2026-03-13',
+            expiryDate: '2027-03-12',
+            attachment: {
+              name: 'KA-01-AL-5699_PolicySchedule.pdf',
+              size: 184862,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/KA-01-AL-5699_PolicySchedule.pdf'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_ka51mn6499',
+        plate: 'KA-51-MN-6499',
+        name: 'Ashok Leyland 2523 BSIV Rig',
+        model: 'Ashok Leyland 2523 BSIV (2019)',
+        type: 'Borewell Rig Truck',
+        notes: 'Insured: Mr. John Xavier I | Chassis: MB1DTCHD8KRBD2754 | Engine: KCHZ409064 | IDV: Rs. 69,00,000.',
+        createdAt: '2026-08-27',
+        insurance: {
+          company: 'United India Insurance Co. Ltd.',
+          agentName: 'Selvam G',
+          agentContact: '+91 99525 21330',
+          policyNumber: '0915013126P107998585',
+          startDate: '2026-08-29',
+          expiryDate: '2027-08-28'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: '0915013126P107998585',
+            issueDate: '2026-08-29',
+            expiryDate: '2027-08-28',
+            attachment: {
+              name: 'KA-51-MN-6499_PolicySchedule.pdf',
+              size: 169747,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/KA-51-MN-6499_PolicySchedule.pdf'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_ka01at2194',
+        plate: 'KA-01-AT-2194',
+        name: 'Ashok Leyland 2523 IL Rig',
+        model: 'Ashok Leyland 2523 IL / U 2523 (2019)',
+        type: 'Borewell Rig Truck',
+        notes: 'Insured: Priya S | Chassis: MBIHTLHD8JPBE4530 | Engine: JBPZ133899 | IDV: Rs. 65,60,000.',
+        createdAt: '2026-05-26',
+        insurance: {
+          company: 'The New India Assurance Co. Ltd.',
+          agentName: 'Mrs. Suganya M',
+          agentContact: '+91 94434 28438',
+          policyNumber: '72020031260100001110',
+          startDate: '2026-05-25',
+          expiryDate: '2027-05-24'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: '72020031260100001110',
+            issueDate: '2026-05-25',
+            expiryDate: '2027-05-24',
+            attachment: {
+              name: 'KA-01-AT-2194_PolicySchedule.pdf',
+              size: 74646,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/KA-01-AT-2194_PolicySchedule.pdf'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_tn11a1199',
+        plate: 'TN-11-A-1199',
+        name: 'Ashok Leyland 2518T IL Compressor',
+        model: 'Ashok Leyland 2518T IL FBV/BOX (2017)',
+        type: 'Compressor Truck',
+        notes: 'Insured: Satheeskumar S | Chassis: MB1CTCFD9HEFX3375 | Engine: HAEZ421778 | IDV: Rs. 27,97,500.',
+        createdAt: '2026-05-26',
+        insurance: {
+          company: 'The New India Assurance Co. Ltd.',
+          agentName: 'Mrs. Suganya M',
+          agentContact: '+91 94434 28438',
+          policyNumber: '72020031260100001109',
+          startDate: '2026-05-25',
+          expiryDate: '2027-05-24'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: '72020031260100001109',
+            issueDate: '2026-05-25',
+            expiryDate: '2027-05-24',
+            attachment: {
+              name: 'TN-11-A-1199_PolicySchedule.pdf',
+              size: 74672,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/TN-11-A-1199_PolicySchedule.pdf'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_new_ge2825',
+        plate: 'NEW (GE2825)',
+        name: 'Ashok Leyland GE2825 6x4 Rig',
+        model: 'Ashok Leyland GE2825 6x4 5750MM WB BS6 (2026)',
+        type: 'Borewell Rig Truck',
+        notes: 'Insured: M/S D S B BOREWELLS | Chassis: MB1D3CHD0TRJY7993 | Engine: TMPZ124747 | IDV: Rs. 42,00,000 | Financier: Shriram Finance Limited (Krishnagiri).',
+        createdAt: '2026-09-04',
+        insurance: {
+          company: 'United India Insurance Co. Ltd.',
+          agentName: 'Selvam G',
+          agentContact: '+91 99525 21330',
+          policyNumber: '0915013126P108448281',
+          startDate: '2026-09-05',
+          expiryDate: '2027-09-04'
         },
         documents: [
           ...createStandardDocs({
             insurance: {
-              number: 'NIA/2026/CV/88412',
-              issueDate: offsetDateISO(-355),
-              expiryDate: offsetDateISO(10)
-            },
-            puc: {
-              number: 'PUC-KA01-99104',
-              issueDate: offsetDateISO(-150),
-              expiryDate: offsetDateISO(30)
-            },
-            fitness: {
-              number: 'FC-KA01-2025-4412',
-              issueDate: offsetDateISO(-300),
-              expiryDate: offsetDateISO(65)
-            },
-            road_tax: {
-              number: 'RT-KA01-Q4-2026',
-              issueDate: offsetDateISO(-85),
-              expiryDate: offsetDateISO(5) // Orange: urgent
-            },
-            national_permit: {
-              number: 'NP-KA-2024-77812',
-              issueDate: offsetDateISO(-210),
-              expiryDate: offsetDateISO(155)
-            },
-            state_permit: {
-              number: 'SP-KA-2025-33219',
-              issueDate: offsetDateISO(-120),
-              expiryDate: offsetDateISO(245)
+              number: '0915013126P108448281',
+              issueDate: '2026-09-05',
+              expiryDate: '2027-09-04',
+              attachment: {
+                name: 'NEW-GE2825_PolicySchedule.pdf',
+                size: 186084,
+                type: 'application/pdf',
+                dataUrl: 'assets/documents/NEW-GE2825_PolicySchedule.pdf'
+              }
             }
           }),
           {
             id: uid('doc'),
             typeKey: 'other',
             category: 'Other Document',
-            name: 'Hydro-Testing Compressor Certificate',
-            number: 'HTC-BLR-2026-09',
-            issueDate: offsetDateISO(-190),
-            expiryDate: offsetDateISO(175),
-            attachment: null,
+            name: 'Insurance Premium Receipt',
+            number: '10109150126140781093',
+            issueDate: '2026-09-04',
+            expiryDate: '2027-09-04',
+            attachment: {
+              name: 'NEW-GE2825_PremiumReceipt.pdf',
+              size: 128017,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/NEW-GE2825_PremiumReceipt.pdf'
+            },
             isCustom: true
           }
         ]
       },
       {
-        id: 'trk_bravo',
-        plate: 'TN-28-BT-7710',
-        name: 'DSB Compressor Bravo',
-        model: 'Tata Prima 2830.K',
-        type: 'Compressor Truck',
-        notes: 'Equipped with 1,200 CFM Atlas Copco compressor unit. Regular filter service every 300 hrs.',
-        createdAt: offsetDateISO(-140),
-        insurance: {
-          company: 'HDFC ERGO General',
-          agentName: 'Senthil Murugan',
-          agentContact: '+91 94431 66702',
-          policyNumber: 'HE/CV/2026/554019',
-          startDate: offsetDateISO(-220),
-          expiryDate: offsetDateISO(145) // Green
-        },
-        documents: createStandardDocs({
-          insurance: {
-            number: 'HE/CV/2026/554019',
-            issueDate: offsetDateISO(-220),
-            expiryDate: offsetDateISO(145)
-          },
-          puc: {
-            number: 'PUC-TN28-44210',
-            issueDate: offsetDateISO(-186),
-            expiryDate: offsetDateISO(-6) // Red: expired
-          },
-          fitness: {
-            number: 'FC-TN28-2025-1102',
-            issueDate: offsetDateISO(-345),
-            expiryDate: offsetDateISO(20) // Yellow
-          },
-          road_tax: {
-            number: 'RT-TN28-2026-H2',
-            issueDate: offsetDateISO(-60),
-            expiryDate: offsetDateISO(120)
-          },
-          national_permit: {
-            number: 'NP-TN-2025-99402',
-            issueDate: offsetDateISO(-150),
-            expiryDate: offsetDateISO(215)
-          },
-          state_permit: {
-            number: 'SP-TN-2025-61029',
-            issueDate: offsetDateISO(-140),
-            expiryDate: offsetDateISO(225)
-          }
-        })
-      },
-      {
-        id: 'trk_charlie',
-        plate: 'AP-09-TR-3194',
-        name: 'DSB Support Charlie',
-        model: 'Eicher Pro 2114XP',
-        type: 'Support Lorry',
-        notes: 'Carries PVC casing pipes, drill bits, and diesel drums to active drilling sites.',
-        createdAt: offsetDateISO(-95),
-        insurance: {
-          company: 'ICICI Lombard',
-          agentName: 'Prakash Reddy',
-          agentContact: '+91 90004 18823',
-          policyNumber: 'ICICI/TRK/2025/9012',
-          startDate: offsetDateISO(-377),
-          expiryDate: offsetDateISO(-12) // Red: expired
-        },
-        documents: createStandardDocs({
-          insurance: {
-            number: 'ICICI/TRK/2025/9012',
-            issueDate: offsetDateISO(-377),
-            expiryDate: offsetDateISO(-12)
-          },
-          puc: {
-            number: 'PUC-AP09-21902',
-            issueDate: offsetDateISO(-90),
-            expiryDate: offsetDateISO(90)
-          },
-          fitness: {
-            number: 'FC-AP09-2025-8834',
-            issueDate: offsetDateISO(-361),
-            expiryDate: offsetDateISO(4) // Orange: urgent
-          },
-          road_tax: {
-            number: 'RT-AP09-2026-Q4',
-            issueDate: offsetDateISO(-40),
-            expiryDate: offsetDateISO(52)
-          },
-          national_permit: {
-            number: '',
-            issueDate: '',
-            expiryDate: '' // Grey: not provided
-          },
-          state_permit: {
-            number: 'SP-AP-2026-14820',
-            issueDate: offsetDateISO(-60),
-            expiryDate: offsetDateISO(305)
-          }
-        })
-      },
-      {
-        id: 'trk_delta',
-        plate: 'KA-05-HG-9023',
-        name: 'DSB Heavy Rig Delta',
-        model: 'BharatBenz 2823C',
+        id: 'trk_ka01am3182',
+        plate: 'KA-01-AM-3182',
+        name: 'Ashok Leyland 2516 IL Rig',
+        model: 'Ashok Leyland 2516 IL with Compressor (2018)',
         type: 'Borewell Rig Truck',
-        notes: 'Newer heavy-duty rig deployed for commercial agricultural & industrial borewells.',
-        createdAt: offsetDateISO(-35),
+        notes: 'Insured: John Xavier | Chassis: MB1CTQLW5JNPS0078 | Engine: JPXZ001987 | IDV: Rs. 31,50,000 | Financier: Shriram Finance Limited.',
+        createdAt: '2026-02-14',
         insurance: {
-          company: 'Bajaj Allianz',
-          agentName: 'Meenakshi Rao',
-          agentContact: '+91 98860 33145',
-          policyNumber: 'BA/FLEET/2026/31088',
-          startDate: offsetDateISO(-100),
-          expiryDate: offsetDateISO(265) // Green
+          company: 'Shriram General Insurance Co. Ltd.',
+          agentName: 'Balaji G (Shriram Finance)',
+          agentContact: '',
+          policyNumber: '10003/31/26/636707',
+          startDate: '2026-02-14',
+          expiryDate: '2027-02-13'
         },
         documents: createStandardDocs({
           insurance: {
-            number: 'BA/FLEET/2026/31088',
-            issueDate: offsetDateISO(-100),
-            expiryDate: offsetDateISO(265)
-          },
-          puc: {
-            number: 'PUC-KA05-77410',
-            issueDate: offsetDateISO(-45),
-            expiryDate: offsetDateISO(135)
-          },
-          fitness: {
-            number: 'FC-KA05-2026-5012',
-            issueDate: offsetDateISO(-80),
-            expiryDate: offsetDateISO(285)
-          },
-          road_tax: {
-            number: 'RT-KA05-2026-ANN',
-            issueDate: offsetDateISO(-80),
-            expiryDate: offsetDateISO(285)
-          },
-          national_permit: {
-            number: 'NP-KA-2026-66201',
-            issueDate: offsetDateISO(-75),
-            expiryDate: offsetDateISO(290)
-          },
-          state_permit: {
-            number: 'SP-KA-2026-44109',
-            issueDate: offsetDateISO(-75),
-            expiryDate: offsetDateISO(290)
+            number: '10003/31/26/636707',
+            issueDate: '2026-02-14',
+            expiryDate: '2027-02-13',
+            attachment: {
+              name: 'KA-01-AM-3182_PolicySchedule.jpeg',
+              size: 231235,
+              type: 'image/jpeg',
+              dataUrl: 'assets/documents/KA-01-AM-3182_PolicySchedule.jpeg'
+            }
           }
         })
       },
       {
-        id: 'trk_echo',
-        plate: 'TN-34-CX-5508',
-        name: 'DSB Utility Echo',
-        model: 'Mahindra Bolero Pik-Up',
+        id: 'trk_tn20da4240',
+        plate: 'TN-20-DA-4240',
+        name: 'Maruti Suzuki Vitara Brezza ZDI',
+        model: 'Maruti Suzuki Vitara Brezza ZDI (2020)',
         type: 'Pickup / Utility',
-        notes: 'Site survey, spare parts transport, and supervisor vehicle.',
-        createdAt: offsetDateISO(-12),
+        notes: 'Insured: Jack Gilbert J | Chassis: MA3NYFB1SKM619584 | Engine: D13A5889206 | IDV: Rs. 4,80,000 | Financier: Shriram Finance Limited.',
+        createdAt: '2026-02-16',
         insurance: {
-          company: 'Oriental Insurance',
-          agentName: 'Karthik Subramanian',
-          agentContact: '+91 97890 55412',
-          policyNumber: 'OIC/2026/PU/19244',
-          startDate: offsetDateISO(-362),
-          expiryDate: offsetDateISO(3) // Orange: urgent
+          company: 'Shriram General Insurance Co. Ltd.',
+          agentName: 'Balaji G (Shriram Finance)',
+          agentContact: '',
+          policyNumber: '10003/31/26/629914',
+          startDate: '2026-02-16',
+          expiryDate: '2027-02-15'
         },
         documents: createStandardDocs({
           insurance: {
-            number: 'OIC/2026/PU/19244',
-            issueDate: offsetDateISO(-362),
-            expiryDate: offsetDateISO(3)
-          },
-          puc: {
-            number: 'PUC-TN34-18845',
-            issueDate: offsetDateISO(-160),
-            expiryDate: offsetDateISO(20) // Yellow
-          },
-          fitness: {
-            number: 'FC-TN34-2025-9910',
-            issueDate: offsetDateISO(-240),
-            expiryDate: offsetDateISO(125)
-          },
-          road_tax: {
-            number: 'RT-TN34-LTT',
-            issueDate: offsetDateISO(-240),
-            expiryDate: offsetDateISO(490)
-          },
-          national_permit: {
-            number: '',
-            issueDate: '',
-            expiryDate: ''
-          },
-          state_permit: {
-            number: 'SP-TN-2026-08811',
-            issueDate: offsetDateISO(-30),
-            expiryDate: offsetDateISO(335)
+            number: '10003/31/26/629914',
+            issueDate: '2026-02-16',
+            expiryDate: '2027-02-15',
+            attachment: {
+              name: 'TN-20-DA-4240_PolicySchedule.jpeg',
+              size: 234389,
+              type: 'image/jpeg',
+              dataUrl: 'assets/documents/TN-20-DA-4240_PolicySchedule.jpeg'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_tnnew5504',
+        plate: 'TN-NEW-5504',
+        name: 'Honda Shine 100',
+        model: 'Honda Shine 100 (2026)',
+        type: 'Pickup / Utility',
+        notes: 'Insured: Jesudoss Irudhaya Nathan | Chassis: ME4HC154CSG016092 | Engine: HC15EG2015504 | IDV: Rs. 67,300 | TP valid until 06/08/2031.',
+        createdAt: '2026-08-07',
+        insurance: {
+          company: 'IFFCO-TOKIO General Insurance Co. Ltd.',
+          agentName: 'Srijan Motors Pvt Ltd',
+          agentContact: '',
+          policyNumber: '1-8PL361BM',
+          startDate: '2026-08-07',
+          expiryDate: '2027-08-06'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: '1-8PL361BM',
+            issueDate: '2026-08-07',
+            expiryDate: '2027-08-06',
+            attachment: {
+              name: 'TN-NEW-5504_PolicySchedule.jpeg',
+              size: 246762,
+              type: 'image/jpeg',
+              dataUrl: 'assets/documents/TN-NEW-5504_PolicySchedule.jpeg'
+            }
+          }
+        })
+      },
+      {
+        id: 'trk_tn24k7778',
+        plate: 'TN-24-K-7778',
+        name: 'Toyota Innova 2.5 G2',
+        model: 'Toyota Innova 2.5 G2 (2012)',
+        type: 'Pickup / Utility',
+        notes: 'Insured: Jesudass I (DBS Bore Wells) | Chassis: 57121 | Engine: 39903 | IDV: Rs. 2,10,000.',
+        createdAt: '2025-05-16',
+        insurance: {
+          company: 'The New India Assurance Co. Ltd.',
+          agentName: 'Mrs. Suganya M',
+          agentContact: '+91 94434 28438',
+          policyNumber: '72020031250100000877',
+          startDate: '2025-05-17',
+          expiryDate: '2026-05-16'
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: '72020031250100000877',
+            issueDate: '2025-05-17',
+            expiryDate: '2026-05-16',
+            attachment: {
+              name: 'TN-24-K-7778_PolicySchedule.pdf',
+              size: 88518,
+              type: 'application/pdf',
+              dataUrl: 'assets/documents/TN-24-K-7778_PolicySchedule.pdf'
+            }
           }
         })
       }
     ];
 
-    const drivers = [
-      {
-        id: 'drv_1',
-        name: 'Suresh Gowda',
-        phone: '+91 99001 44521',
-        address: 'Nelamangala, Bengaluru Rural, Karnataka',
-        licenceNumber: 'KA01 20160045123',
-        licenceType: 'HMV / Transport',
-        licenceIssueDate: offsetDateISO(-1450),
-        licenceExpiryDate: offsetDateISO(210), // Green
-        assignedTruckId: 'trk_alpha',
-        emergencyContact: 'Ramesh Gowda (+91 99001 44599)',
-        notes: 'Senior rig operator — 11 years experience with rotary & DTH rigs.',
-        createdAt: offsetDateISO(-170)
-      },
-      {
-        id: 'drv_2',
-        name: 'Murugesan K.',
-        phone: '+91 94420 77814',
-        address: 'Namakkal, Tamil Nadu',
-        licenceNumber: 'TN28 20140088210',
-        licenceType: 'HGV (Heavy Goods)',
-        licenceIssueDate: offsetDateISO(-1810),
-        licenceExpiryDate: offsetDateISO(16), // Yellow: expiring soon
-        assignedTruckId: 'trk_bravo',
-        emergencyContact: 'Lakshmi M. (+91 94420 77815)',
-        notes: 'Specializes in long-haul compressor truck moves.',
-        createdAt: offsetDateISO(-130)
-      },
-      {
-        id: 'drv_3',
-        name: 'Venkatesh Naik',
-        phone: '+91 90105 33902',
-        address: 'Chittoor, Andhra Pradesh',
-        licenceNumber: 'AP09 20170011294',
-        licenceType: 'Commercial Rig',
-        licenceIssueDate: offsetDateISO(-1830),
-        licenceExpiryDate: offsetDateISO(-4), // Red: expired
-        assignedTruckId: 'trk_charlie',
-        emergencyContact: 'Padma Naik (+91 90105 33910)',
-        notes: 'Licence renewal appointment pending at RTO.',
-        createdAt: offsetDateISO(-90)
-      },
-      {
-        id: 'drv_4',
-        name: 'Mahesh Kumar R.',
-        phone: '+91 98442 19034',
-        address: 'Tumakuru, Karnataka',
-        licenceNumber: 'KA06 20190077401',
-        licenceType: 'HMV / Transport',
-        licenceIssueDate: offsetDateISO(-900),
-        licenceExpiryDate: offsetDateISO(540), // Green
-        assignedTruckId: 'trk_delta',
-        emergencyContact: 'Anitha M. (+91 98442 19035)',
-        notes: 'Assigned to DSB Heavy Rig Delta. Holds first-aid certificate.',
-        createdAt: offsetDateISO(-30)
-      },
-      {
-        id: 'drv_5',
-        name: 'Arjun Patel',
-        phone: '+91 96118 22048',
-        address: 'Hosur, Tamil Nadu',
-        licenceNumber: 'TN24 20200033491',
-        licenceType: 'LMV / Commercial',
-        licenceIssueDate: offsetDateISO(-620),
-        licenceExpiryDate: offsetDateISO(6), // Orange: urgent
-        assignedTruckId: '',
-        emergencyContact: 'Kiran Patel (+91 96118 22049)',
-        notes: 'Reserve driver available for utility & relief shifts.',
-        createdAt: offsetDateISO(-10)
-      }
-    ];
+    const drivers = [];
 
     return {
       companyName: 'DSB BOREWELLS',
