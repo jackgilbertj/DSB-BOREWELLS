@@ -1393,31 +1393,6 @@
     `;
     $('#dashboard-kpis').innerHTML = kpiHtml;
 
-    // Compliance Stacked Bar
-    const totalDocs = stats.allDocs.length || 1;
-    const pct = (n) => ((n / totalDocs) * 100).toFixed(2);
-    $('#compliance-bar-container').innerHTML =
-      stats.allDocs.length === 0
-        ? `<div class="empty-state empty-state-compact">
-            <p class="empty-desc">Add your first truck or driver to start tracking compliance health.</p>
-          </div>`
-        : `<div class="compliance-body">
-            <div class="compliance-bar" role="img" aria-label="Document compliance breakdown">
-              ${stats.validDocs.length ? `<div class="compliance-seg seg-valid" style="width:${pct(stats.validDocs.length)}%" title="Valid: ${stats.validDocs.length}"></div>` : ''}
-              ${stats.warningDocs.length ? `<div class="compliance-seg seg-warning" style="width:${pct(stats.warningDocs.length)}%" title="Expiring 8–30d: ${stats.warningDocs.length}"></div>` : ''}
-              ${stats.urgentDocs.length ? `<div class="compliance-seg seg-urgent" style="width:${pct(stats.urgentDocs.length)}%" title="Urgent 1–7d: ${stats.urgentDocs.length}"></div>` : ''}
-              ${stats.expiredDocs.length ? `<div class="compliance-seg seg-expired" style="width:${pct(stats.expiredDocs.length)}%" title="Expired: ${stats.expiredDocs.length}"></div>` : ''}
-              ${stats.missingDocs.length ? `<div class="compliance-seg seg-missing" style="width:${pct(stats.missingDocs.length)}%" title="Not Provided: ${stats.missingDocs.length}"></div>` : ''}
-            </div>
-            <div class="compliance-legend">
-              <span class="compliance-legend-item"><span class="legend-dot seg-valid"></span>Valid (&gt;30d): <strong class="tabular">${stats.validDocs.length}</strong></span>
-              <span class="compliance-legend-item"><span class="legend-dot seg-warning"></span>Expiring (8–30d): <strong class="tabular">${stats.warningDocs.length}</strong></span>
-              <span class="compliance-legend-item"><span class="legend-dot seg-urgent"></span>Urgent (1–7d): <strong class="tabular">${stats.urgentDocs.length}</strong></span>
-              <span class="compliance-legend-item"><span class="legend-dot seg-expired"></span>Expired: <strong class="tabular">${stats.expiredDocs.length}</strong></span>
-              <span class="compliance-legend-item"><span class="legend-dot seg-missing"></span>No Date: <strong class="tabular">${stats.missingDocs.length}</strong></span>
-            </div>
-          </div>`;
-
     // Expired & Urgent Alerts
     const urgentCombined = [...stats.expiredDocs, ...stats.urgentDocs].sort(
       (a, b) => (a.expiry.daysLeft ?? 99999) - (b.expiry.daysLeft ?? 99999)
