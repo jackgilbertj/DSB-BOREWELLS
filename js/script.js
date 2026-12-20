@@ -51,6 +51,7 @@
     },
     auth: null,
     loginLogs: [],
+    accounts: [],
     cloudUpdatedAt: 0,
     currentView: 'dashboard',
     selectedTruckId: null,
@@ -782,13 +783,15 @@
       const res = await fetch('/api/fleet', {
         method: 'GET',
         headers: {
-          Authorization: `Basic ${state.auth.token}`
+          Authorization: `Basic ${state.auth.token}`,
+          ...(state.auth.loginAt ? { 'X-DSB-Login-At': String(state.auth.loginAt) } : {})
         },
         cache: 'no-store'
       });
       if (res.status === 401) {
         clearAuth();
         showLoginView();
+        showToast('Session ended or credentials changed. Please sign in again.', 'warning');
         return;
       }
       if (!res.ok) return;
@@ -802,6 +805,12 @@
         state.loginLogs = payload.loginLogs;
         if (state.currentView === 'admin-access') {
           renderAdminLoginLogs();
+        }
+      }
+      if (payload && Array.isArray(payload.accounts)) {
+        state.accounts = payload.accounts;
+        if (state.currentView === 'admin-access') {
+          renderAdminCreds();
         }
       }
       if (payload && payload.empty && isAdmin()) {
@@ -3305,6 +3314,7 @@
 
       const token = btoa(`${userId}:${password}`);
       let verifiedRole = null;
+      let loginAtTs = Date.now();
 
       btn.disabled = true;
       btn.innerHTML = `<span>Signing in…</span>`;
@@ -3319,8 +3329,12 @@
         if (res.ok) {
           const payload = await res.json();
           verifiedRole = payload.role;
-          if (payload && Array.isArray(payload.loginLogs)) {
+          loginAtTs = Number(payload.loginAt || Date.now());
+          if (Array.isArray(payload.loginLogs)) {
             state.loginLogs = payload.loginLogs;
+          }
+          if (Array.isArray(payload.accounts)) {
+            state.accounts = payload.accounts;
           }
           if (payload && !payload.empty && payload.data && Array.isArray(payload.data.trucks)) {
             state.cloudUpdatedAt = Number(payload.updatedAt || 0);
@@ -3358,7 +3372,7 @@
         btn.innerHTML = `<i data-lucide="check-circle-2"></i><span>Verified! Opening dashboard…</span>`;
         refreshIcons();
 
-        setAuthenticated({ userId, role: verifiedRole, token }, remember);
+        setAuthenticated({ userId, role: verifiedRole, token, loginAt: loginAtTs }, remember);
         loginSuccessTimer = setTimeout(() => {
           loginSuccessTimer = null;
           showAppView();
@@ -4545,6 +4559,7 @@
             <th>Role</th>
             <th>Date &amp; Time</th>
             <th>Device</th>
+            <th>Action</th>
           </tr>
         </thead>
         <tbody>
@@ -4565,11 +4580,69 @@
                 log.role === 'admin'
                   ? `<span class="status-badge status-valid"><span class="status-dot"></span>Admin</span>`
                   : `<span class="status-badge status-warning"><span class="status-dot"></span>User (View Only)</span>`;
+              const actionCell =
+                log.role === 'admin'
+                  ? '<span class="cell-sub">—</span>'
+                  : `<button type="button" class="btn btn-danger-outline btn-sm" data-force-logout="${escapeHtml(log.userId)}">Logout User</button>`;
               return `<tr>
                 <td><strong>${escapeHtml(log.userId)}</strong></td>
                 <td>${roleBadge}</td>
                 <td class="tabular">${escapeHtml(when)}</td>
                 <td class="cell-sub">${escapeHtml(log.device || '—')}</td>
+                <td>${actionCell}</td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  function renderAdminCreds() {
+    const container = $('#admin-login-creds-container');
+    const countBadge = $('#admin-creds-count');
+    if (!container) return;
+
+    const accounts =
+      state.accounts && state.accounts.length > 0
+        ? state.accounts
+        : Object.entries(AUTH_ACCOUNTS).map(([id, info]) => ({
+            userId: id,
+            role: info.role,
+            password: info.password
+          }));
+
+    const userCount = accounts.filter((a) => a.role !== 'admin').length;
+    if (countBadge) {
+      countBadge.textContent = `${accounts.length} Accounts (${userCount} Users)`;
+    }
+
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>User ID</th>
+            <th>Role</th>
+            <th>Password</th>
+            <th>Update</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${accounts
+            .map((acc) => {
+              const roleBadge =
+                acc.role === 'admin'
+                  ? `<span class="status-badge status-valid"><span class="status-dot"></span>Admin</span>`
+                  : `<span class="status-badge status-warning"><span class="status-dot"></span>User (View Only)</span>`;
+              return `<tr>
+                <td><strong>${escapeHtml(acc.userId)}</strong></td>
+                <td>${roleBadge}</td>
+                <td>
+                  <input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:140px;max-width:220px;">
+                </td>
+                <td>
+                  <button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>
+                </td>
               </tr>`;
             })
             .join('')}
@@ -4605,6 +4678,7 @@
   function renderAdminAccessView() {
     if (!isAdmin()) return;
     renderAdminLoginLogs();
+    renderAdminCreds();
     populateAgentVehicleSelect();
     toggleAgentFormFields();
   }
@@ -5013,6 +5087,82 @@
     refreshLogsBtn?.addEventListener('click', () => {
       syncFromCloud(false);
       showToast('Login activity refreshed.', 'info');
+    });
+
+    async function sendForceLogout(targetUserId) {
+      if (!isAdmin() || !state.auth || !state.auth.token) return;
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'forceLogout', targetUserId })
+        });
+        if (res.ok) {
+          showToast(
+            targetUserId === 'all'
+              ? 'All active user sessions logged out.'
+              : `Logged out "${targetUserId}" from all devices.`,
+            'info'
+          );
+        } else {
+          showToast('Could not log out user.', 'error');
+        }
+      } catch (err) {
+        console.warn('Force logout failed:', err);
+      }
+    }
+
+    $('#force-logout-all-btn')?.addEventListener('click', () => {
+      sendForceLogout('all');
+    });
+
+    $('#admin-login-logs-container')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-force-logout]');
+      if (!btn) return;
+      sendForceLogout(btn.getAttribute('data-force-logout'));
+    });
+
+    $('#admin-login-creds-container')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-save-cred-pass]');
+      if (!btn || !isAdmin() || !state.auth || !state.auth.token) return;
+      const targetUserId = btn.getAttribute('data-save-cred-pass');
+      const inputEl = $(`[data-cred-input="${targetUserId}"]`);
+      const newPassword = (inputEl ? inputEl.value : '').trim();
+      if (newPassword.length < 3) {
+        showToast('Password must be at least 3 characters.', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'updatePassword', targetUserId, newPassword })
+        });
+        if (res.ok) {
+          const payload = await res.json();
+          if (Array.isArray(payload.accounts)) {
+            state.accounts = payload.accounts;
+          }
+          if (targetUserId === state.auth.userId) {
+            const newToken = btoa(`${targetUserId}:${newPassword}`);
+            const remember = Boolean(localStorage.getItem(STORAGE_KEYS.AUTH));
+            setAuthenticated({ ...state.auth, token: newToken }, remember);
+          }
+          renderAdminCreds();
+          showToast(`Updated password for "${targetUserId}" live!`);
+        } else {
+          showToast('Failed to update password.', 'error');
+        }
+      } catch (err) {
+        console.warn('Update password failed:', err);
+        showToast('Offline: could not update password.', 'error');
+      }
     });
 
     clearLogsBtn?.addEventListener('click', async () => {

@@ -2,14 +2,29 @@ import { get, put } from '@vercel/blob';
 
 const BLOB_PATH = 'dsb-fleet-data.json';
 const LOGIN_LOGS_PATH = 'dsb-login-logs.json';
+const AUTH_CONFIG_PATH = 'dsb-auth-config.json';
 
-const USERS = {
+const DEFAULT_USERS = {
   jack: { password: process.env.DSB_ADMIN_PASSWORD || 'Dsb@123', role: 'admin' },
   user: { password: process.env.DSB_USER_PASSWORD || 'dsb123@', role: 'user' },
   dsb: { password: process.env.DSB_VIEWER_PASSWORD || 'dsb123@', role: 'user' }
 };
 
-function parseBasicAuth(req) {
+async function getAuthConfig() {
+  const stored = await readJsonBlob(AUTH_CONFIG_PATH);
+  const users = { ...DEFAULT_USERS };
+  if (stored && stored.users) {
+    Object.keys(stored.users).forEach((k) => {
+      if (users[k] && stored.users[k] && stored.users[k].password) {
+        users[k] = { ...users[k], password: stored.users[k].password };
+      }
+    });
+  }
+  const revokedBefore = (stored && stored.revokedBefore) || {};
+  return { users, revokedBefore };
+}
+
+function parseBasicAuth(req, usersMap) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Basic ')) return null;
   try {
@@ -18,7 +33,7 @@ function parseBasicAuth(req) {
     if (sep === -1) return null;
     const userId = decoded.slice(0, sep);
     const password = decoded.slice(sep + 1);
-    const account = USERS[userId];
+    const account = usersMap[userId];
     if (!account || account.password !== password) return null;
     return { userId, role: account.role };
   } catch {
@@ -77,18 +92,29 @@ async function recordLoginEvent(auth, req) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
-  const auth = parseBasicAuth(req);
-  if (!auth) {
-    return res.status(401).json({ error: 'Invalid credentials' });
-  }
-
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return res.status(503).json({ error: 'Cloud storage not configured' });
   }
 
+  const authConfig = await getAuthConfig();
+  const auth = parseBasicAuth(req, authConfig.users);
+  if (!auth) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+
+  const isLoginEvent = req.method === 'GET' && req.query && req.query.login === '1';
+  if (!isLoginEvent && auth.role !== 'admin') {
+    const clientLoginAt = Number(req.headers['x-dsb-login-at'] || 0);
+    const userRevoked = Number(authConfig.revokedBefore[auth.userId] || 0);
+    const allRevoked = Number(authConfig.revokedBefore.all || 0);
+    const cutoff = Math.max(userRevoked, allRevoked);
+    if (cutoff > 0 && (!clientLoginAt || clientLoginAt < cutoff)) {
+      return res.status(401).json({ error: 'Session ended by Admin' });
+    }
+  }
+
   if (req.method === 'GET') {
     try {
-      const isLoginEvent = req.query && req.query.login === '1';
       let loginLogs = null;
       if (isLoginEvent) {
         loginLogs = await recordLoginEvent(auth, req);
@@ -96,26 +122,93 @@ export default async function handler(req, res) {
         loginLogs = (await readJsonBlob(LOGIN_LOGS_PATH)) || [];
       }
 
+      const adminExtras =
+        auth.role === 'admin'
+          ? {
+              loginLogs: loginLogs || [],
+              accounts: Object.entries(authConfig.users).map(([id, info]) => ({
+                userId: id,
+                role: info.role,
+                password: info.password
+              }))
+            }
+          : {};
+
       const stored = await readJsonBlob(BLOB_PATH);
       if (!stored) {
         return res.status(200).json({
           role: auth.role,
           userId: auth.userId,
+          loginAt: Date.now(),
           empty: true,
-          ...(auth.role === 'admin' ? { loginLogs: loginLogs || [] } : {})
+          ...adminExtras
         });
       }
       return res.status(200).json({
         role: auth.role,
         userId: auth.userId,
+        loginAt: Date.now(),
         empty: false,
         updatedAt: stored.updatedAt || 0,
         data: stored.data,
-        ...(auth.role === 'admin' ? { loginLogs: loginLogs || [] } : {})
+        ...adminExtras
       });
     } catch (err) {
       console.error('GET /api/fleet error:', err);
       return res.status(500).json({ error: 'Failed to load fleet data' });
+    }
+  }
+
+  if (req.method === 'POST') {
+    if (auth.role !== 'admin') {
+      return res.status(403).json({ error: 'Only Admin can manage access' });
+    }
+    try {
+      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      const action = body && body.action;
+
+      if (action === 'forceLogout') {
+        const targetUserId = body.targetUserId || 'all';
+        const nextConfig = {
+          users: authConfig.users,
+          revokedBefore: {
+            ...authConfig.revokedBefore,
+            [targetUserId]: Date.now()
+          }
+        };
+        await writeJsonBlob(AUTH_CONFIG_PATH, nextConfig);
+        return res.status(200).json({ ok: true, targetUserId });
+      }
+
+      if (action === 'updatePassword') {
+        const targetUserId = body.targetUserId;
+        const newPassword = (body.newPassword || '').trim();
+        if (!targetUserId || !authConfig.users[targetUserId] || newPassword.length < 3) {
+          return res.status(400).json({ error: 'Valid userId and password (min 3 chars) required' });
+        }
+        const nextUsers = {
+          ...authConfig.users,
+          [targetUserId]: { ...authConfig.users[targetUserId], password: newPassword }
+        };
+        const nextConfig = {
+          users: nextUsers,
+          revokedBefore: authConfig.revokedBefore
+        };
+        await writeJsonBlob(AUTH_CONFIG_PATH, nextConfig);
+        return res.status(200).json({
+          ok: true,
+          accounts: Object.entries(nextUsers).map(([id, info]) => ({
+            userId: id,
+            role: info.role,
+            password: info.password
+          }))
+        });
+      }
+
+      return res.status(400).json({ error: 'Unknown action' });
+    } catch (err) {
+      console.error('POST /api/fleet error:', err);
+      return res.status(500).json({ error: 'Failed to update access settings' });
     }
   }
 

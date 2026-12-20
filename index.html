@@ -546,10 +546,14 @@
                     <p class="card-subtitle">Tracks who signed in (`user`, `dsb`, `jack`), date/time, and device.</p>
                   </div>
                 </div>
-                <div style="display:flex;gap:6px;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-secondary btn-sm" id="refresh-login-logs-btn">
                     <i data-lucide="refresh-cw"></i>
                     <span>Refresh</span>
+                  </button>
+                  <button type="button" class="btn btn-danger-outline btn-sm" id="force-logout-all-btn">
+                    <i data-lucide="log-out"></i>
+                    <span>Logout All Users</span>
                   </button>
                   <button type="button" class="btn btn-danger-outline btn-sm" id="clear-login-logs-btn">Clear</button>
                 </div>
@@ -557,6 +561,23 @@
               <div id="admin-login-logs-container"></div>
             </article>
           </div>
+
+          <!-- Card 3: Login Creds (Total Users, IDs, Passwords & Change Password) -->
+          <article class="card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <span class="section-icon-badge" aria-hidden="true">
+                  <i data-lucide="key-round"></i>
+                </span>
+                <div>
+                  <h2 class="card-title">Login Creds</h2>
+                  <p class="card-subtitle">View total accounts, User IDs, current passwords, and update any password live.</p>
+                </div>
+              </div>
+              <span class="count-pill" id="admin-creds-count">0 Users</span>
+            </div>
+            <div id="admin-login-creds-container"></div>
+          </article>
         </section>
 
         <!-- View 2: Trucks / Vehicles -->
