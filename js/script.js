@@ -721,20 +721,25 @@
     state.data = buildSampleData();
   }
 
-  function isAdmin() {
+  function isMainAdmin() {
     return Boolean(state.auth && state.auth.role === 'admin');
+  }
+
+  function isAdmin() {
+    return Boolean(state.auth && (state.auth.role === 'admin' || state.auth.role === 'subadmin'));
   }
 
   function applyRoleUI() {
     const admin = isAdmin();
+    const mainAdmin = isMainAdmin();
     document.body.classList.toggle('role-user', !admin);
     const badge = $('#readonly-badge');
     if (badge) badge.hidden = admin;
 
     const userId = (state.auth && state.auth.userId) || 'user';
     const meta = AUTH_ACCOUNTS[userId] || {
-      displayName: admin ? 'Admin' : 'User',
-      roleLabel: admin ? 'Admin · Full Access' : 'View Only'
+      displayName: mainAdmin ? `${userId} (Admin)` : admin ? `${userId} (Sub-Admin)` : `${userId} (User)`,
+      roleLabel: mainAdmin ? 'Admin · Full Access' : admin ? 'Sub-Admin · Fleet + Add Users' : 'View Only'
     };
     const avatarEl = $('#user-avatar-initials');
     const nameEl = $('#user-display-name');
@@ -4644,11 +4649,19 @@
             password: info.password
           }));
 
-    const userCount = accounts.filter((a) => a.role !== 'admin').length;
+    const userCount = accounts.filter((a) => a.role === 'user').length;
     if (countBadge) {
       countBadge.textContent = `${accounts.length} Accounts (${userCount} Users)`;
     }
 
+    const roleSelect = $('#admin-new-userrole');
+    if (roleSelect) {
+      const subOpt = roleSelect.querySelector('option[value="subadmin"]');
+      if (subOpt) subOpt.hidden = !isMainAdmin();
+      if (!isMainAdmin()) roleSelect.value = 'user';
+    }
+
+    const mainAdmin = isMainAdmin();
     container.innerHTML = `<div class="table-wrap">
       <table class="data-table">
         <thead>
@@ -4656,7 +4669,7 @@
             <th>User ID</th>
             <th>Role</th>
             <th>Password</th>
-            <th>Update</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -4665,19 +4678,22 @@
               const roleBadge =
                 acc.role === 'admin'
                   ? `<span class="status-badge status-valid"><span class="status-dot"></span>Admin</span>`
-                  : `<span class="status-badge status-warning"><span class="status-dot"></span>User (View Only)</span>`;
+                  : acc.role === 'subadmin'
+                    ? `<span class="status-badge status-info"><span class="status-dot"></span>Sub-Admin</span>`
+                    : `<span class="status-badge status-warning"><span class="status-dot"></span>User (View Only)</span>`;
+              const passCell = mainAdmin
+                ? `<input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:140px;max-width:220px;">`
+                : `<span class="cell-sub">••••••••</span>`;
+              const canRemove = acc.userId !== 'jack' && acc.userId !== (state.auth && state.auth.userId) && (mainAdmin || acc.role === 'user');
               return `<tr>
                 <td><strong>${escapeHtml(acc.userId)}</strong></td>
                 <td>${roleBadge}</td>
-                <td>
-                  <input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:140px;max-width:220px;">
-                </td>
+                <td>${passCell}</td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>
-                    ${acc.userId !== 'jack' && acc.userId !== (state.auth && state.auth.userId)
-                      ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-cred-user="${escapeHtml(acc.userId)}">Remove</button>`
-                      : ''}
+                    ${mainAdmin ? `<button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>` : ''}
+                    ${canRemove ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-cred-user="${escapeHtml(acc.userId)}">Remove</button>` : ''}
+                    ${!mainAdmin && !canRemove ? '<span class="cell-sub">—</span>' : ''}
                   </div>
                 </td>
               </tr>`;
@@ -5493,7 +5509,7 @@
           state.accounts = payload.accounts;
           renderAdminCreds();
           $('#admin-add-user-form').reset();
-          showToast(`Added user "${newUserId}" (${role === 'admin' ? 'Admin' : 'View Only'}) live!`);
+          showToast(`Added user "${newUserId}" (${role === 'subadmin' ? 'Sub-Admin' : 'View Only'}) live!`);
         } else {
           showToast((payload && payload.error) || 'Could not add user.', 'error');
         }
@@ -5531,7 +5547,7 @@
       }
 
       const btn = e.target.closest('[data-save-cred-pass]');
-      if (!btn || !isAdmin() || !state.auth || !state.auth.token) return;
+      if (!btn || !isMainAdmin() || !state.auth || !state.auth.token) return;
       const targetUserId = btn.getAttribute('data-save-cred-pass');
       const inputEl = $(`[data-cred-input="${targetUserId}"]`);
       const newPassword = (inputEl ? inputEl.value : '').trim();

@@ -23,7 +23,7 @@ async function getAuthConfig() {
       if (!deleted.has(k) && v && v.password) {
         users[k] = {
           password: v.password,
-          role: v.role === 'admin' ? 'admin' : 'user'
+          role: v.role === 'admin' ? 'admin' : v.role === 'subadmin' ? 'subadmin' : 'user'
         };
       }
     });
@@ -111,7 +111,10 @@ export default async function handler(req, res) {
   }
 
   const isLoginEvent = req.method === 'GET' && req.query && req.query.login === '1';
-  if (!isLoginEvent && auth.role !== 'admin') {
+  const isAdminOrSub = auth.role === 'admin' || auth.role === 'subadmin';
+  const isMainAdmin = auth.role === 'admin';
+
+  if (!isLoginEvent && !isAdminOrSub) {
     const clientLoginAt = Number(req.headers['x-dsb-login-at'] || 0);
     const userRevoked = Number(authConfig.revokedBefore[auth.userId] || 0);
     const allRevoked = Number(authConfig.revokedBefore.all || 0);
@@ -121,12 +124,20 @@ export default async function handler(req, res) {
     }
   }
 
+  function formatAccountsFor(role) {
+    return Object.entries(authConfig.users).map(([id, info]) => ({
+      userId: id,
+      role: info.role,
+      password: role === 'admin' ? info.password : '••••••••'
+    }));
+  }
+
   if (req.method === 'GET') {
     try {
       let loginLogs = null;
       if (isLoginEvent) {
         loginLogs = await recordLoginEvent(auth, req);
-      } else if (auth.role === 'admin') {
+      } else if (isAdminOrSub) {
         loginLogs = (await readJsonBlob(LOGIN_LOGS_PATH)) || [];
       }
 
@@ -135,20 +146,15 @@ export default async function handler(req, res) {
         ? allRequests.filter((r) => r.submittedBy === auth.userId).map((r) => ({ ...r, attachment: r.attachment ? { name: r.attachment.name, size: r.attachment.size } : null }))
         : [];
 
-      const adminExtras =
-        auth.role === 'admin'
-          ? {
-              loginLogs: loginLogs || [],
-              pendingRequests: Array.isArray(allRequests) ? allRequests : [],
-              accounts: Object.entries(authConfig.users).map(([id, info]) => ({
-                userId: id,
-                role: info.role,
-                password: info.password
-              }))
-            }
-          : {
-              myRequests: userRequests
-            };
+      const adminExtras = isAdminOrSub
+        ? {
+            loginLogs: loginLogs || [],
+            pendingRequests: Array.isArray(allRequests) ? allRequests : [],
+            accounts: formatAccountsFor(auth.role)
+          }
+        : {
+            myRequests: userRequests
+          };
 
       const stored = await readJsonBlob(BLOB_PATH);
       if (!stored) {
@@ -213,8 +219,8 @@ export default async function handler(req, res) {
         });
       }
 
-      if (auth.role !== 'admin') {
-        return res.status(403).json({ error: 'Only Admin can manage access or approve requests' });
+      if (!isAdminOrSub) {
+        return res.status(403).json({ error: 'Only Admin or Sub-Admin can manage access or approve requests' });
       }
 
       if (action === 'reviewRequest') {
@@ -248,7 +254,7 @@ export default async function handler(req, res) {
       if (action === 'addUser') {
         const newUserId = (body.newUserId || '').trim();
         const newPassword = (body.newPassword || '').trim();
-        const role = body.role === 'admin' ? 'admin' : 'user';
+        const role = isMainAdmin && body.role === 'subadmin' ? 'subadmin' : 'user';
         if (!/^[a-zA-Z0-9._-]{2,32}$/.test(newUserId)) {
           return res.status(400).json({ error: 'User ID must be 2–32 letters/numbers' });
         }
@@ -273,7 +279,7 @@ export default async function handler(req, res) {
           accounts: Object.entries(nextUsers).map(([id, info]) => ({
             userId: id,
             role: info.role,
-            password: info.password
+            password: isMainAdmin ? info.password : '••••••••'
           }))
         });
       }
@@ -282,6 +288,9 @@ export default async function handler(req, res) {
         const targetUserId = body.targetUserId;
         if (!targetUserId || !authConfig.users[targetUserId] || targetUserId === auth.userId || targetUserId === 'jack') {
           return res.status(400).json({ error: 'Cannot delete this account' });
+        }
+        if (!isMainAdmin && authConfig.users[targetUserId].role !== 'user') {
+          return res.status(403).json({ error: 'Sub-Admin can only remove User accounts' });
         }
         const nextUsers = { ...authConfig.users };
         delete nextUsers[targetUserId];
@@ -297,12 +306,15 @@ export default async function handler(req, res) {
           accounts: Object.entries(nextUsers).map(([id, info]) => ({
             userId: id,
             role: info.role,
-            password: info.password
+            password: isMainAdmin ? info.password : '••••••••'
           }))
         });
       }
 
       if (action === 'updatePassword') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Main Admin can change passwords' });
+        }
         const targetUserId = body.targetUserId;
         const newPassword = (body.newPassword || '').trim();
         if (!targetUserId || !authConfig.users[targetUserId] || newPassword.length < 3) {
@@ -336,8 +348,8 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'PUT') {
-    if (auth.role !== 'admin') {
-      return res.status(403).json({ error: 'Only Admin can modify fleet data' });
+    if (!isAdminOrSub) {
+      return res.status(403).json({ error: 'Only Admin or Sub-Admin can modify fleet data' });
     }
 
     try {
@@ -366,8 +378,8 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'DELETE') {
-    if (auth.role !== 'admin') {
-      return res.status(403).json({ error: 'Only Admin can clear login logs' });
+    if (!isAdminOrSub) {
+      return res.status(403).json({ error: 'Only Admin or Sub-Admin can clear login logs' });
     }
     try {
       await writeJsonBlob(LOGIN_LOGS_PATH, []);
