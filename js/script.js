@@ -2950,6 +2950,8 @@
   function showAppView() {
     $('#login-view').hidden = true;
     $('#app-view').hidden = false;
+    const botRoot = $('#help-bot-root');
+    if (botRoot) botRoot.hidden = false;
     syncBranding();
     navigateTo('dashboard');
   }
@@ -2984,6 +2986,10 @@
       clearTimeout(loginSuccessTimer);
       loginSuccessTimer = null;
     }
+    const botRoot = $('#help-bot-root');
+    if (botRoot) botRoot.hidden = true;
+    const botPanel = $('#help-bot-panel');
+    if (botPanel) botPanel.hidden = true;
     $('#app-view').hidden = true;
     $('#login-view').hidden = false;
     $('#login-form').reset();
@@ -3658,6 +3664,307 @@
   }
 
   /* -------------------------------------------------------------------
+     DSB HELP BOT (TAMIL + ENGLISH TYPE & VOICE ASSISTANT)
+     ------------------------------------------------------------------- */
+  function initHelpBot() {
+    const panel = $('#help-bot-panel');
+    const fab = $('#help-bot-fab');
+    const closeBtn = $('#help-bot-close-btn');
+    const form = $('#help-bot-form');
+    const input = $('#help-bot-input');
+    const messagesEl = $('#help-bot-messages');
+    const micBtn = $('#help-bot-mic-btn');
+    const voiceReplyBtn = $('#help-bot-voice-reply-btn');
+    const voiceReplyIcon = $('#help-bot-voice-reply-icon');
+    const quickChips = $('#help-bot-quick-chips');
+
+    if (!panel || !fab || !form || !input || !messagesEl) return;
+
+    let botLang = 'en-IN';
+    let voiceReplyEnabled = false;
+    let recognition = null;
+    let isListening = false;
+
+    function speakText(text) {
+      if (!voiceReplyEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = botLang;
+        utter.rate = 1;
+        window.speechSynthesis.speak(utter);
+      } catch (err) {
+        console.warn('Speech synthesis unavailable:', err);
+      }
+    }
+
+    function appendMessage(sender, htmlContent, speakPlainText = '') {
+      const msg = document.createElement('div');
+      msg.className = `bot-msg ${sender === 'user' ? 'bot-msg-user' : 'bot-msg-agent'}`;
+      msg.innerHTML = htmlContent;
+      messagesEl.appendChild(msg);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      refreshIcons();
+      if (sender === 'agent' && speakPlainText) {
+        speakText(speakPlainText);
+      }
+    }
+
+    function renderTruckBotCard(truck) {
+      const ins = truck.insurance || {};
+      const expInfo = getExpiryInfo(ins.expiryDate);
+      const insDoc = (truck.documents || []).find((d) => d.attachment);
+      return `
+        <div class="bot-truck-card">
+          <div class="bot-truck-card-top">
+            <strong>${escapeHtml(truck.plate)} · ${escapeHtml(truck.name)}</strong>
+            <span class="status-badge ${expInfo.className}"><span class="status-dot"></span>${escapeHtml(expInfo.label)}</span>
+          </div>
+          <div><strong>Model:</strong> ${escapeHtml(truck.model || '—')}</div>
+          <div><strong>Insurer:</strong> ${escapeHtml(ins.company || '—')}</div>
+          <div><strong>Policy No:</strong> ${escapeHtml(ins.policyNumber || '—')}</div>
+          <div><strong>Validity:</strong> ${escapeHtml(formatDisplayDate(ins.startDate))} → ${escapeHtml(formatDisplayDate(ins.expiryDate))} (${escapeHtml(expInfo.shortText)})</div>
+          ${ins.agentName ? `<div><strong>Agent:</strong> ${escapeHtml(ins.agentName)}${ins.agentContact ? ` (${escapeHtml(ins.agentContact)})` : ''}</div>` : ''}
+          ${truck.notes ? `<div class="text-muted">${escapeHtml(truck.notes)}</div>` : ''}
+          <div class="bot-truck-card-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-bot-open-truck="${escapeHtml(truck.id)}">Open Truck</button>
+            ${insDoc ? `<button type="button" class="btn btn-ghost btn-sm" data-preview-attachment="${escapeHtml(truck.id)}:${escapeHtml(insDoc.id)}">View Policy</button>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function processHelpBotQuery(rawText) {
+      const query = (rawText || '').trim();
+      if (!query) return;
+
+      appendMessage('user', escapeHtml(query));
+
+      const q = query.toLowerCase();
+      const normQ = q.replace(/[^a-z0-9]/g, '');
+      const trucks = state.data.trucks || [];
+
+      // 1. Greeting / Help
+      if (/^(hi|hello|hey|vanakkam|help|epdi|வணக்கம்|உதவி)\b/.test(q) || q.includes('help') || q.includes('epdi')) {
+        const reply = 'Vanakkam! Naan <strong>DSB Help Bot</strong>.<br>Neenga Tamil or English-la kezhkalam:<br>• Plate number (e.g. <code>KA-01-NE-1688</code>, <code>7764</code>)<br>• <code>expired</code> / <code>expiring</code> (mudiyura policy)<br>• <code>summary</code> / <code>ella truck</code><br>• Agent or insurer name (e.g. <code>Selvam</code>, <code>New India</code>)';
+        appendMessage('agent', reply, 'Vanakkam! Ask any truck plate number, insurance expiry, or fleet summary in Tamil or English.');
+        return;
+      }
+
+      // 2. Expiring / Expired / Renewal
+      if (/(expir|renew|urgent|due|mudiy|kalam|kalavathi|முடி|புதுப்பி|காலாவதி)/.test(q)) {
+        const items = trucks
+          .map((t) => ({ truck: t, exp: getExpiryInfo(t.insurance && t.insurance.expiryDate) }))
+          .filter((item) => item.exp.status === 'expired' || item.exp.status === 'urgent' || item.exp.status === 'warning' || (item.exp.daysLeft !== null && item.exp.daysLeft <= 60))
+          .sort((a, b) => (a.exp.daysLeft ?? 9999) - (b.exp.daysLeft ?? 9999));
+
+        if (items.length === 0) {
+          const msg = 'Good news! Ipothaikku endha truck insurance-um expire aagala or 60 days-kulla illa (All clear).';
+          appendMessage('agent', msg, msg);
+          return;
+        }
+
+        const cards = items.map((i) => renderTruckBotCard(i.truck)).join('');
+        const text = `Idho ${items.length} vehicle(s) expired / renewal-ku ready-aa irukku:`;
+        appendMessage('agent', `${text}${cards}`, `Found ${items.length} vehicles expired or renewing soon.`);
+        return;
+      }
+
+      // 3. Direct search across trucks (plate, model, insurer, agent, policy, notes)
+      const matches = trucks.filter((t) => {
+        const ins = t.insurance || {};
+        const haystack = [
+          t.plate,
+          t.name,
+          t.model,
+          t.type,
+          t.notes,
+          ins.company,
+          ins.agentName,
+          ins.policyNumber
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        const normPlate = (t.plate || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+        if (normQ.length >= 3 && normPlate.includes(normQ)) return true;
+        if (haystack.includes(q)) return true;
+
+        const tokens = q.split(/\s+/).filter((tok) => tok.length >= 3 && !['truck', 'details', 'detail', 'expiry', 'policy', 'insurance', 'sollunga', 'enna', 'eppo', 'vandi', 'vehicle'].includes(tok));
+        return tokens.length > 0 && tokens.every((tok) => haystack.includes(tok) || normPlate.includes(tok.replace(/[^a-z0-9]/g, '')));
+      });
+
+      if (matches.length > 0) {
+        const shown = matches.slice(0, 5);
+        const cards = shown.map(renderTruckBotCard).join('');
+        const extra = matches.length > 5 ? `<div class="text-muted" style="margin-top:6px;">+ ${matches.length - 5} more matching vehicles.</div>` : '';
+        appendMessage(
+          'agent',
+          `Idho <strong>${matches.length}</strong> matching vehicle(s):${cards}${extra}`,
+          `Found ${matches.length} matching vehicles. Showing ${shown[0].plate}.`
+        );
+        return;
+      }
+
+      // 4. Fleet summary / count
+      if (/(summary|total|count|all|how many|ella|ethanai|vandi|fleet|list|எத்தனை|மொத்தம்|வண்டி)/.test(q)) {
+        let valid = 0;
+        let soon = 0;
+        let expired = 0;
+        trucks.forEach((t) => {
+          const st = getExpiryInfo(t.insurance && t.insurance.expiryDate).status;
+          if (st === 'expired') expired += 1;
+          else if (st === 'urgent' || st === 'warning') soon += 1;
+          else if (st === 'valid') valid += 1;
+        });
+        const listItems = trucks.map((t) => `<li><strong>${escapeHtml(t.plate)}</strong> — ${escapeHtml(t.name)} (${escapeHtml(getExpiryInfo(t.insurance && t.insurance.expiryDate).shortText)})</li>`).join('');
+        const html = `
+          <div><strong>DSB Fleet Summary:</strong> Mottham <strong>${trucks.length}</strong> vehicles irukku:</div>
+          <div>• Valid: <strong>${valid}</strong> · Expiring Soon: <strong>${soon}</strong> · Expired: <strong>${expired}</strong></div>
+          <ul style="margin:6px 0 0 16px;padding:0;">${listItems}</ul>
+        `;
+        appendMessage('agent', html, `Total ${trucks.length} vehicles. ${valid} valid, ${soon} expiring soon, ${expired} expired.`);
+        return;
+      }
+
+      // 5. Fallback
+      const fallback = 'Sorry, indha query-ku matching truck kidaikkala. Plate number (e.g. <code>7764</code>, <code>KA-01-NE-1688</code>), insurer (<code>United India</code>, <code>Shriram</code>), or <code>expired</code> / <code>summary</code> nu kezhunga!';
+      appendMessage('agent', fallback, 'Sorry, no matching vehicle found. Try a plate number, insurer, or say summary.');
+    }
+
+    function openHelpBot() {
+      panel.hidden = false;
+      fab.setAttribute('aria-expanded', 'true');
+      if (messagesEl.children.length === 0) {
+        appendMessage(
+          'agent',
+          'Vanakkam! Naan <strong>DSB Help Bot</strong> (Tamil + English).<br>Endha truck details, insurance expiry, or policy venum-naalum type pannunga illa <strong>Mic</strong> press panni pesunga!'
+        );
+      }
+      setTimeout(() => input.focus(), 40);
+      refreshIcons();
+    }
+
+    function closeHelpBot() {
+      panel.hidden = true;
+      fab.setAttribute('aria-expanded', 'false');
+      if (isListening && recognition) {
+        recognition.stop();
+      }
+    }
+
+    fab.addEventListener('click', () => {
+      if (panel.hidden) openHelpBot();
+      else closeHelpBot();
+    });
+    closeBtn.addEventListener('click', closeHelpBot);
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      processHelpBotQuery(val);
+    });
+
+    if (quickChips) {
+      quickChips.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-bot-prompt]');
+        if (!chip) return;
+        processHelpBotQuery(chip.getAttribute('data-bot-prompt'));
+      });
+    }
+
+    messagesEl.addEventListener('click', (e) => {
+      const openBtn = e.target.closest('[data-bot-open-truck]');
+      if (openBtn) {
+        const truckId = openBtn.getAttribute('data-bot-open-truck');
+        state.selectedTruckId = truckId;
+        navigateTo('truck-profile');
+        if (window.innerWidth <= 768) closeHelpBot();
+      }
+    });
+
+    $$('[data-bot-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        botLang = btn.getAttribute('data-bot-lang') || 'en-IN';
+        $$('[data-bot-lang]').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+      });
+    });
+
+    if (voiceReplyBtn) {
+      voiceReplyBtn.addEventListener('click', () => {
+        voiceReplyEnabled = !voiceReplyEnabled;
+        voiceReplyBtn.setAttribute('aria-pressed', String(voiceReplyEnabled));
+        if (voiceReplyIcon) {
+          voiceReplyIcon.setAttribute('data-lucide', voiceReplyEnabled ? 'volume-2' : 'volume-x');
+        }
+        if (!voiceReplyEnabled && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+        refreshIcons();
+        showToast(voiceReplyEnabled ? 'Bot voice reply enabled.' : 'Bot voice reply muted.', 'info');
+      });
+    }
+
+    if (micBtn) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        micBtn.addEventListener('click', () => {
+          showToast('Voice input is supported in Chrome, Edge, or Safari.', 'warning');
+        });
+      } else {
+        recognition = new SpeechRec();
+        recognition.continuous = false;
+        recognition.interimResults = false;
+
+        recognition.onstart = () => {
+          isListening = true;
+          micBtn.classList.add('is-listening');
+          input.placeholder = botLang === 'ta-IN' ? 'Pesunga... (Listening in Tamil)' : 'Speak now... (Listening)';
+        };
+        recognition.onend = () => {
+          isListening = false;
+          micBtn.classList.remove('is-listening');
+          input.placeholder = 'Ask in Tamil / English (e.g. 7764 expiry?)';
+        };
+        recognition.onerror = (ev) => {
+          isListening = false;
+          micBtn.classList.remove('is-listening');
+          if (ev.error !== 'aborted') {
+            showToast(`Mic error: ${ev.error}. Please allow microphone access.`, 'warning');
+          }
+        };
+        recognition.onresult = (ev) => {
+          const transcript = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+          if (transcript) {
+            input.value = '';
+            processHelpBotQuery(transcript);
+          }
+        };
+
+        micBtn.addEventListener('click', () => {
+          if (isListening) {
+            recognition.stop();
+          } else {
+            recognition.lang = botLang;
+            try {
+              recognition.start();
+            } catch (err) {
+              console.warn('Speech recognition start error:', err);
+            }
+          }
+        });
+      }
+    }
+  }
+
+  /* -------------------------------------------------------------------
      INITIALIZATION
      ------------------------------------------------------------------- */
   function init() {
@@ -3665,6 +3972,7 @@
     loadData();
     syncBranding();
     bindEvents();
+    initHelpBot();
     refreshIcons();
 
     if (isAuthenticated()) {

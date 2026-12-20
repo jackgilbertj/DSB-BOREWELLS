@@ -1095,6 +1095,63 @@
     </div>
   </div>
 
+  <!-- DSB Help Bot (Tamil + English Type & Voice Assistant) -->
+  <div id="help-bot-root" class="help-bot-root" hidden>
+    <button type="button" id="help-bot-fab" class="help-bot-fab" aria-label="Open DSB Help Bot (Tamil & English)" aria-expanded="false" aria-controls="help-bot-panel">
+      <i data-lucide="bot"></i>
+      <span class="help-bot-fab-label">DSB Help Bot</span>
+    </button>
+
+    <aside id="help-bot-panel" class="help-bot-panel" aria-label="DSB Borewells Tamil & English Help Bot" hidden>
+      <header class="help-bot-header">
+        <div class="help-bot-title-wrap">
+          <span class="help-bot-avatar" aria-hidden="true">
+            <i data-lucide="bot"></i>
+          </span>
+          <div>
+            <h2 class="help-bot-title">DSB Help Bot</h2>
+            <p class="help-bot-subtitle">Tamil + English · Type &amp; Voice</p>
+          </div>
+        </div>
+        <div class="help-bot-header-actions">
+          <button type="button" id="help-bot-voice-reply-btn" class="icon-btn" title="Toggle voice reply" aria-label="Toggle voice reply" aria-pressed="false">
+            <i data-lucide="volume-x" id="help-bot-voice-reply-icon"></i>
+          </button>
+          <button type="button" id="help-bot-close-btn" class="icon-btn" title="Close Help Bot" aria-label="Close Help Bot">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      </header>
+
+      <div class="help-bot-lang-bar">
+        <span class="help-bot-lang-label">Mic Language:</span>
+        <div class="segmented-control" role="group" aria-label="Voice recognition language">
+          <button type="button" class="seg-btn is-active" data-bot-lang="en-IN" aria-pressed="true">English / Tanglish</button>
+          <button type="button" class="seg-btn" data-bot-lang="ta-IN" aria-pressed="false">தமிழ் (Tamil)</button>
+        </div>
+      </div>
+
+      <div id="help-bot-messages" class="help-bot-messages" role="log" aria-live="polite"></div>
+
+      <div class="help-bot-quick-chips" id="help-bot-quick-chips" aria-label="Quick questions">
+        <button type="button" class="help-bot-chip" data-bot-prompt="Ella truck summary sollunga">Fleet Summary</button>
+        <button type="button" class="help-bot-chip" data-bot-prompt="Expired or expiring soon vehicles?">Expiring / Expired</button>
+        <button type="button" class="help-bot-chip" data-bot-prompt="KA-01-NE-1688 details">KA-01-NE-1688</button>
+        <button type="button" class="help-bot-chip" data-bot-prompt="Selvam agent trucks">Selvam Agent</button>
+      </div>
+
+      <form id="help-bot-form" class="help-bot-form">
+        <button type="button" id="help-bot-mic-btn" class="help-bot-mic-btn" aria-label="Speak your question" title="Speak in Tamil or English">
+          <i data-lucide="mic"></i>
+        </button>
+        <input type="text" id="help-bot-input" class="form-control help-bot-input" placeholder="Ask in Tamil / English (e.g. 7764 expiry?)" autocomplete="off" aria-label="Ask DSB Help Bot">
+        <button type="submit" class="btn btn-primary btn-sm help-bot-send-btn" aria-label="Send message">
+          <i data-lucide="send"></i>
+        </button>
+      </form>
+    </aside>
+  </div>
+
   <!-- Toast Notification Region -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 

@@ -3209,3 +3209,275 @@ textarea.form-control {
     gap: 4px;
   }
 }
+
+/* =====================================================================
+   DSB HELP BOT (TAMIL + ENGLISH TYPE & VOICE SIDE PANEL)
+   ===================================================================== */
+.help-bot-root {
+  position: fixed;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 75;
+}
+
+.help-bot-fab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 12px var(--space-2);
+  border-radius: var(--radius-full);
+  background-color: var(--accent);
+  color: var(--text-inverse);
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-lg);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.help-bot-fab:hover {
+  background-color: var(--accent-hover);
+  transform: translateY(-2px);
+}
+
+.help-bot-fab svg {
+  width: 18px;
+  height: 18px;
+}
+
+.help-bot-panel {
+  position: fixed;
+  top: var(--space-2);
+  right: var(--space-2);
+  bottom: var(--space-2);
+  width: 390px;
+  max-width: calc(100vw - 16px);
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  z-index: 78;
+}
+
+.help-bot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background-color: var(--bg-surface-muted);
+}
+
+.help-bot-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.help-bot-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.help-bot-avatar svg {
+  width: 18px;
+  height: 18px;
+}
+
+.help-bot-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.help-bot-subtitle {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.help-bot-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.help-bot-lang-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  background-color: var(--bg-surface);
+  font-size: 12px;
+}
+
+.help-bot-lang-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.help-bot-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background-color: var(--bg-app);
+}
+
+.bot-msg {
+  max-width: 92%;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  font-size: 13px;
+  line-height: 1.5;
+  word-wrap: break-word;
+}
+
+.bot-msg-user {
+  align-self: flex-end;
+  background-color: var(--accent);
+  color: var(--text-inverse);
+  border-bottom-right-radius: 4px;
+}
+
+.bot-msg-agent {
+  align-self: flex-start;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
+}
+
+.bot-truck-card {
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-muted);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.bot-truck-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.bot-truck-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.help-bot-quick-chips {
+  display: flex;
+  gap: 6px;
+  padding: var(--space-1) var(--space-2);
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+  background-color: var(--bg-surface);
+  -webkit-overflow-scrolling: touch;
+}
+
+.help-bot-chip {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background-color: var(--bg-surface-muted);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.help-bot-chip:hover {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.help-bot-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--border);
+  background-color: var(--bg-surface);
+}
+
+.help-bot-mic-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background-color: var(--bg-surface-muted);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.help-bot-mic-btn.is-listening {
+  background-color: var(--status-exp-bg);
+  color: var(--status-exp-text);
+  border-color: var(--status-exp-border);
+}
+
+.help-bot-mic-btn svg,
+.help-bot-send-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.help-bot-input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .help-bot-root {
+    right: var(--space-2);
+    bottom: var(--space-2);
+  }
+  .help-bot-fab-label {
+    display: none;
+  }
+  .help-bot-panel {
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    height: 82dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+}
