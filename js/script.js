@@ -1804,10 +1804,27 @@
               ${renderStatusBadge(worst, `Compliance: ${STATUS_META[worst.status].label}`)}
             </div>
             <p class="profile-sub">${escapeHtml(truck.model || 'Model not specified')} · ${escapeHtml(truck.type)} · Added ${escapeHtml(formatDisplayDate(truck.createdAt))}</p>
+            ${(() => {
+              const attachedDocs = (truck.documents || []).filter((d) => d.attachment);
+              if (attachedDocs.length === 0) return '';
+              const insDoc = attachedDocs.find((d) => d.typeKey === 'insurance') || attachedDocs[0];
+              const otherDocs = attachedDocs.filter((d) => d.id !== insDoc.id);
+              return `<div class="profile-quick-docs">
+                <button type="button" class="btn btn-primary btn-sm" data-preview-attachment="${escapeHtml(truck.id)}:${escapeHtml(insDoc.id)}">
+                  <i data-lucide="file-text"></i>
+                  <span>View Insurance Doc</span>
+                </button>
+                <a href="${escapeHtml(insDoc.attachment.dataUrl)}" download="${escapeHtml(insDoc.attachment.name)}" class="btn btn-secondary btn-sm">
+                  <i data-lucide="download"></i>
+                  <span>Download</span>
+                </a>
+                ${otherDocs.map((d) => `<button type="button" class="btn btn-secondary btn-sm" data-preview-attachment="${escapeHtml(truck.id)}:${escapeHtml(d.id)}"><i data-lucide="paperclip"></i><span>${escapeHtml(d.name || d.category)}</span></button>`).join('')}
+              </div>`;
+            })()}
           </div>
         </div>
-        <div>
-          <span class="cell-sub" style="display:block;text-align:right;margin-bottom:4px;">Insurance Status</span>
+        <div class="profile-hero-status">
+          <span class="cell-sub" style="display:block;margin-bottom:4px;">Insurance Status</span>
           ${renderStatusBadge(insInfo)}
         </div>
       </section>

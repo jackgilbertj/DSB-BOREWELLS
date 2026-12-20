@@ -3814,3 +3814,35 @@ body.role-user [data-admin-only] {
   -webkit-touch-callout: none;
   user-select: none;
 }
+
+.profile-quick-docs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.profile-hero-status {
+  text-align: right;
+}
+
+@media (max-width: 768px) {
+  .topbar-left,
+  .topbar-heading {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .breadcrumb {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .profile-hero-status {
+    text-align: left;
+  }
+  .profile-quick-docs .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
