@@ -1162,7 +1162,7 @@
     const company = escapeHtml(state.data.companyName || 'DSB BOREWELLS');
     const view = state.currentView;
 
-    let html = `<button type="button" class="breadcrumb-link breadcrumb-brand-btn" data-nav="dashboard"><img src="assets/images/dsb-icon.png" alt="" class="breadcrumb-logo app-icon-adaptive" width="18" height="18"><span>${company}</span></button>`;
+    let html = `<button type="button" class="breadcrumb-link breadcrumb-brand-btn" data-nav="dashboard"><img src="assets/images/dsb-logo.jpg" alt="" class="breadcrumb-logo" width="20" height="20"><span>${company}</span></button>`;
     const sep = `<span aria-hidden="true">/</span>`;
 
     if (view === 'dashboard') {
@@ -1349,7 +1349,7 @@
       <button type="button" class="kpi-card" data-kpi-nav="trucks">
         <div class="kpi-top">
           <span class="kpi-label">Total Vehicles</span>
-          <span class="kpi-icon kpi-icon-blue"><img src="assets/images/dsb-icon.png" alt="" class="app-icon-img app-icon-adaptive" width="18" height="18"></span>
+          <span class="kpi-icon kpi-icon-blue"><img src="assets/images/dsb-logo.jpg" alt="" class="app-icon-img" style="border-radius:50%;object-fit:cover;" width="22" height="22"></span>
         </div>
         <div class="kpi-value">${stats.totalTrucks}</div>
         <div class="kpi-foot">${catCounts.truck} Trucks · ${catCounts.car} Cars · ${catCounts['two-wheeler']} 2W</div>
@@ -1797,7 +1797,7 @@
 
       <section class="profile-hero">
         <div class="profile-hero-main">
-          <div class="profile-icon-box"><img src="assets/images/dsb-icon.png" alt="" class="app-icon-img app-icon-adaptive" width="30" height="30"></div>
+          <div class="profile-icon-box"><img src="assets/images/dsb-logo.jpg" alt="" class="app-icon-img" style="border-radius:50%;object-fit:cover;" width="34" height="34"></div>
           <div>
             <div class="profile-title-row">
               <h1 id="truck-profile-title" class="profile-title">${escapeHtml(truck.name)}</h1>

@@ -941,32 +941,35 @@ textarea.form-control {
 }
 
 .brand-logo-box {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background-color: var(--text-on-accent);
-  border: 1px solid var(--border);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: transparent;
+  border: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   flex-shrink: 0;
   box-shadow: var(--shadow-xs);
 }
 
 .brand-logo-box-lg {
-  width: 40px;
-  height: 40px;
+  width: 52px;
+  height: 52px;
 }
 
 .brand-logo-img {
-  width: 22px;
-  height: 22px;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
 }
 
 .brand-logo-box-lg .brand-logo-img {
-  width: 26px;
-  height: 26px;
+  width: 100%;
+  height: 100%;
 }
 
 .app-icon-img {
@@ -1006,9 +1009,10 @@ textarea.form-control {
 }
 
 .breadcrumb-logo {
-  width: 18px;
-  height: 18px;
-  object-fit: contain;
+  width: 20px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .feature-icon-logo {
