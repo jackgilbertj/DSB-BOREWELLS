@@ -958,6 +958,22 @@ textarea.form-control {
   gap: var(--space-2);
 }
 
+.login-brand-emblem-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: var(--space-3) 0;
+}
+
+.login-brand-emblem {
+  width: clamp(160px, 18vw, 230px);
+  height: clamp(160px, 18vw, 230px);
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+
 .brand-lockup {
   display: flex;
   align-items: center;
