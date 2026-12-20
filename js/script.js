@@ -3713,7 +3713,19 @@
     function renderTruckBotCard(truck) {
       const ins = truck.insurance || {};
       const expInfo = getExpiryInfo(ins.expiryDate);
-      const insDoc = (truck.documents || []).find((d) => d.attachment);
+      const docs = truck.documents || [];
+      const docRows = docs.map((d) => {
+        const dExp = getExpiryInfo(d.expiryDate);
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 0;border-top:1px dashed var(--border);">
+            <div style="min-width:0;">
+              <div><strong>${escapeHtml(d.name || d.category)}</strong>${d.number ? ` · <code>${escapeHtml(d.number)}</code>` : ''}</div>
+              <div class="text-muted">${escapeHtml(formatDisplayDate(d.issueDate))} → ${escapeHtml(formatDisplayDate(d.expiryDate))} (${escapeHtml(dExp.shortText)})</div>
+            </div>
+            ${d.attachment ? `<button type="button" class="btn btn-ghost btn-sm" data-preview-attachment="${escapeHtml(truck.id)}:${escapeHtml(d.id)}">View</button>` : ''}
+          </div>
+        `;
+      }).join('');
       return `
         <div class="bot-truck-card">
           <div class="bot-truck-card-top">
@@ -3726,9 +3738,9 @@
           <div><strong>Validity:</strong> ${escapeHtml(formatDisplayDate(ins.startDate))} → ${escapeHtml(formatDisplayDate(ins.expiryDate))} (${escapeHtml(expInfo.shortText)})</div>
           ${ins.agentName ? `<div><strong>Agent:</strong> ${escapeHtml(ins.agentName)}${ins.agentContact ? ` (${escapeHtml(ins.agentContact)})` : ''}</div>` : ''}
           ${truck.notes ? `<div class="text-muted">${escapeHtml(truck.notes)}</div>` : ''}
+          ${docs.length ? `<div style="margin-top:4px;"><div style="font-weight:600;margin-bottom:2px;">Documents (${docs.length}):</div>${docRows}</div>` : ''}
           <div class="bot-truck-card-actions">
-            <button type="button" class="btn btn-secondary btn-sm" data-bot-open-truck="${escapeHtml(truck.id)}">Open Truck</button>
-            ${insDoc ? `<button type="button" class="btn btn-ghost btn-sm" data-preview-attachment="${escapeHtml(truck.id)}:${escapeHtml(insDoc.id)}">View Policy</button>` : ''}
+            <button type="button" class="btn btn-secondary btn-sm" data-bot-open-truck="${escapeHtml(truck.id)}">Open Truck Profile</button>
           </div>
         </div>
       `;
@@ -3770,30 +3782,59 @@
         return;
       }
 
-      // 3. Direct search across trucks (plate, model, insurer, agent, policy, notes)
-      const matches = trucks.filter((t) => {
-        const ins = t.insurance || {};
-        const haystack = [
-          t.plate,
-          t.name,
-          t.model,
-          t.type,
-          t.notes,
-          ins.company,
-          ins.agentName,
-          ins.policyNumber
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        const normPlate = (t.plate || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      // 3. Direct search across trucks (ending plate digits, plate, model, insurer, agent, policy, notes)
+      const joinedDigits = q.replace(/[^0-9]/g, '');
+      const fillerWords = new Set([
+        'truck', 'trucks', 'vandi', 'vehicle', 'vehicles', 'number', 'plate', 'num',
+        'ending', 'end', 'last', 'digit', 'digits', 'details', 'detail', 'document',
+        'documents', 'docs', 'doc', 'policy', 'insurance', 'expiry', 'exp', 'show',
+        'give', 'get', 'find', 'tell', 'sollunga', 'sollu', 'kaattu', 'kattu',
+        'enna', 'eppo', 'idhu', 'indha', 'oda', 'pls', 'please', 'about', 'for', 'the', 'of'
+      ]);
 
-        if (normQ.length >= 3 && normPlate.includes(normQ)) return true;
-        if (haystack.includes(q)) return true;
+      let matches = [];
+      if (joinedDigits.length >= 3) {
+        const endsWithMatches = trucks.filter((t) => {
+          const normPlate = (t.plate || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          return normPlate.endsWith(joinedDigits);
+        });
+        matches = endsWithMatches.length > 0
+          ? endsWithMatches
+          : trucks.filter((t) => {
+              const normPlate = (t.plate || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+              return normPlate.includes(joinedDigits);
+            });
+      }
 
-        const tokens = q.split(/\s+/).filter((tok) => tok.length >= 3 && !['truck', 'details', 'detail', 'expiry', 'policy', 'insurance', 'sollunga', 'enna', 'eppo', 'vandi', 'vehicle'].includes(tok));
-        return tokens.length > 0 && tokens.every((tok) => haystack.includes(tok) || normPlate.includes(tok.replace(/[^a-z0-9]/g, '')));
-      });
+      if (matches.length === 0) {
+        matches = trucks.filter((t) => {
+          const ins = t.insurance || {};
+          const haystack = [
+            t.plate,
+            t.name,
+            t.model,
+            t.type,
+            t.notes,
+            ins.company,
+            ins.agentName,
+            ins.policyNumber,
+            ...(t.documents || []).map((d) => `${d.name} ${d.number}`)
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          const normPlate = (t.plate || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+          if (normQ.length >= 3 && normPlate.includes(normQ)) return true;
+          if (haystack.includes(q)) return true;
+
+          const tokens = q
+            .split(/[\s,?.!]+/)
+            .map((tok) => tok.trim())
+            .filter((tok) => tok.length >= 2 && !fillerWords.has(tok));
+          return tokens.length > 0 && tokens.every((tok) => haystack.includes(tok) || normPlate.includes(tok.replace(/[^a-z0-9]/g, '')));
+        });
+      }
 
       if (matches.length > 0) {
         const shown = matches.slice(0, 5);
