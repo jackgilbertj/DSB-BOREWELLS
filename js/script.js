@@ -58,6 +58,7 @@
     tempTruckDocs: [],
     tempQuickDocs: [],
     filters: {
+      vehicleSectorCategory: 'all',
       trucksSearch: '',
       trucksStatus: 'all',
       trucksSort: 'ins-asc',
@@ -581,7 +582,7 @@
         plate: 'TN-20-DA-4240',
         name: 'Maruti Suzuki Vitara Brezza ZDI',
         model: 'Maruti Suzuki Vitara Brezza ZDI (2020)',
-        type: 'Pickup / Utility',
+        type: 'Car',
         notes: 'Insured: Jack Gilbert J | Chassis: MA3NYFB1SKM619584 | Engine: D13A5889206 | IDV: Rs. 4,80,000 | Financier: Shriram Finance Limited.',
         createdAt: '2026-02-16',
         insurance: {
@@ -611,7 +612,7 @@
         plate: 'TN-NEW-5504',
         name: 'Honda Shine 100',
         model: 'Honda Shine 100 (2026)',
-        type: 'Pickup / Utility',
+        type: 'Two-Wheeler',
         notes: 'Insured: Jesudoss Irudhaya Nathan | Chassis: ME4HC154CSG016092 | Engine: HC15EG2015504 | IDV: Rs. 67,300 | TP valid until 06/08/2031.',
         createdAt: '2026-08-07',
         insurance: {
@@ -641,7 +642,7 @@
         plate: 'TN-24-K-7778',
         name: 'Toyota Innova 2.5 G2',
         model: 'Toyota Innova 2.5 G2 (2012)',
-        type: 'Pickup / Utility',
+        type: 'Car',
         notes: 'Insured: Jesudass I (DBS Bore Wells) | Chassis: 57121 | Engine: 39903 | IDV: Rs. 2,10,000.',
         createdAt: '2025-05-16',
         insurance: {
@@ -1253,28 +1254,74 @@
   /* -------------------------------------------------------------------
      RENDER: DASHBOARD OVERVIEW
      ------------------------------------------------------------------- */
+  function getVehicleCategory(type) {
+    const val = (type || '').toLowerCase();
+    if (val === 'two-wheeler' || val.includes('two wheeler') || val.includes('bike') || val.includes('scooter')) {
+      return { key: 'two-wheeler', label: 'Two-Wheeler', icon: 'bike' };
+    }
+    if (val === 'car' || val.includes('suv') || val.includes('muv') || val.includes('innova')) {
+      return { key: 'car', label: 'Car', icon: 'car' };
+    }
+    return { key: 'truck', label: 'Truck', icon: 'truck' };
+  }
+
   function renderVehicleSector() {
     const grid = $('#vehicle-sector-grid');
+    const tabsEl = $('#vehicle-sector-tabs');
     if (!grid) return;
+
     const trucks = state.data.trucks || [];
-    if (trucks.length === 0) {
+    const activeCat = state.filters.vehicleSectorCategory || 'all';
+    const counts = { all: trucks.length, truck: 0, 'two-wheeler': 0, car: 0 };
+    trucks.forEach((t) => {
+      const cat = getVehicleCategory(t.type).key;
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+
+    if (tabsEl) {
+      const tabs = [
+        { key: 'all', label: 'All Vehicles', icon: 'layout-grid', count: counts.all },
+        { key: 'truck', label: 'Trucks', icon: 'truck', count: counts.truck },
+        { key: 'two-wheeler', label: 'Two-Wheelers', icon: 'bike', count: counts['two-wheeler'] },
+        { key: 'car', label: 'Cars', icon: 'car', count: counts.car }
+      ];
+      tabsEl.innerHTML = tabs
+        .map(
+          (tab) => `
+          <button type="button" class="doc-chip ${activeCat === tab.key ? 'is-active' : ''}" data-vs-cat="${tab.key}" aria-pressed="${activeCat === tab.key}">
+            <i data-lucide="${tab.icon}" style="width:14px;height:14px;"></i>
+            <span>${tab.label}</span>
+            <strong>${tab.count}</strong>
+          </button>
+        `
+        )
+        .join('');
+    }
+
+    const filtered = activeCat === 'all'
+      ? trucks
+      : trucks.filter((t) => getVehicleCategory(t.type).key === activeCat);
+
+    if (filtered.length === 0) {
       grid.innerHTML = renderEmptyState({
         icon: 'truck',
-        title: 'No vehicles in Vehicle Sector',
-        desc: 'Add your first vehicle to see it here.',
-        actionLabel: 'Add New Truck',
+        title: 'No vehicles in this category',
+        desc: 'Add a Truck, Two-Wheeler, or Car to see it here.',
+        actionLabel: 'Add Vehicle',
         actionAttr: 'data-action="open-add-truck"'
       });
       return;
     }
-    grid.innerHTML = trucks
+
+    grid.innerHTML = filtered
       .map((t) => {
         const ins = getExpiryInfo(t.insurance && t.insurance.expiryDate);
+        const cat = getVehicleCategory(t.type);
         return `
           <button type="button" class="kpi-card" data-open-truck="${escapeHtml(t.id)}">
             <div class="kpi-top">
-              <span class="kpi-label">${escapeHtml(t.type || 'Vehicle')}</span>
-              <span class="kpi-icon kpi-icon-blue"><i data-lucide="truck"></i></span>
+              <span class="kpi-label">${escapeHtml(t.type || cat.label)}</span>
+              <span class="kpi-icon kpi-icon-blue"><i data-lucide="${cat.icon}"></i></span>
             </div>
             <div class="vehicle-tile-plate">${escapeHtml(t.plate)}</div>
             <div class="kpi-foot vehicle-tile-foot">
@@ -1289,16 +1336,21 @@
 
   function renderDashboard() {
     const stats = computeSummaryStats();
+    const catCounts = { truck: 0, car: 0, 'two-wheeler': 0 };
+    (state.data.trucks || []).forEach((t) => {
+      const k = getVehicleCategory(t.type).key;
+      catCounts[k] = (catCounts[k] || 0) + 1;
+    });
 
     // KPI Cards
     const kpiHtml = `
       <button type="button" class="kpi-card" data-kpi-nav="trucks">
         <div class="kpi-top">
-          <span class="kpi-label">Total Trucks</span>
+          <span class="kpi-label">Total Vehicles</span>
           <span class="kpi-icon kpi-icon-blue"><img src="assets/images/dsb-icon.png" alt="" class="app-icon-img app-icon-adaptive" width="18" height="18"></span>
         </div>
         <div class="kpi-value">${stats.totalTrucks}</div>
-        <div class="kpi-foot">Registered fleet vehicles</div>
+        <div class="kpi-foot">${catCounts.truck} Trucks · ${catCounts.car} Cars · ${catCounts['two-wheeler']} 2W</div>
       </button>
 
       <button type="button" class="kpi-card" data-kpi-nav="drivers">
@@ -3447,6 +3499,15 @@
         return;
       }
 
+      // Vehicle Sector category chips
+      const vsCatBtn = target.closest('[data-vs-cat]');
+      if (vsCatBtn) {
+        state.filters.vehicleSectorCategory = vsCatBtn.getAttribute('data-vs-cat') || 'all';
+        renderVehicleSector();
+        refreshIcons();
+        return;
+      }
+
       // Document summary filter chips
       const docChip = target.closest('[data-doc-chip]');
       if (docChip) {
@@ -4074,6 +4135,24 @@
         const cards = items.map((i) => renderTruckBotCard(i.truck)).join('');
         const text = `Idho ${items.length} vehicle(s) expired / renewal-ku ready-aa irukku:`;
         appendMessage('agent', `${text}${cards}`, `Found ${items.length} vehicles expired or renewing soon.`);
+        return;
+      }
+
+      // 2b. Category queries (Two-Wheelers, Cars, Trucks)
+      if (/(two[\s-]?wheeler|bike|scooter|2w)\b/.test(q)) {
+        const list = trucks.filter((t) => getVehicleCategory(t.type).key === 'two-wheeler');
+        const msg = list.length
+          ? `Idho <strong>${list.length}</strong> Two-Wheeler(s):${list.map(renderTruckBotCard).join('')}`
+          : 'Ipothaikku Two-Wheeler edhuvum add pannala.';
+        appendMessage('agent', msg, `Found ${list.length} two wheelers.`);
+        return;
+      }
+      if (/\b(car|cars)\b/.test(q)) {
+        const list = trucks.filter((t) => getVehicleCategory(t.type).key === 'car');
+        const msg = list.length
+          ? `Idho <strong>${list.length}</strong> Car(s):${list.map(renderTruckBotCard).join('')}`
+          : 'Ipothaikku Car edhuvum add pannala.';
+        appendMessage('agent', msg, `Found ${list.length} cars.`);
         return;
       }
 

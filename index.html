@@ -435,15 +435,17 @@
           <header class="page-header">
             <div>
               <h1 id="vehicle-sector-title" class="page-title">Vehicle Sector</h1>
-              <p class="page-subtitle">Click any vehicle number tile to inspect its full profile, insurance, and documents.</p>
+              <p class="page-subtitle">Select a category or click any vehicle tile to inspect its profile and documents.</p>
             </div>
             <div class="page-actions" data-admin-only>
               <button type="button" class="btn btn-primary" data-action="open-add-truck">
                 <i data-lucide="plus"></i>
-                <span>Add Truck</span>
+                <span>Add Vehicle</span>
               </button>
             </div>
           </header>
+
+          <div class="doc-summary-chips" id="vehicle-sector-tabs" role="group" aria-label="Filter by vehicle category"></div>
 
           <div class="kpi-grid fleet-tiles-grid" id="vehicle-sector-grid" aria-label="Vehicle Sector Tiles">
             <!-- Populated by JS -->
@@ -882,6 +884,8 @@
                   <option value="Support Lorry">Support Lorry</option>
                   <option value="Water Tanker">Water Tanker</option>
                   <option value="Pickup / Utility">Pickup / Utility</option>
+                  <option value="Car">Car</option>
+                  <option value="Two-Wheeler">Two-Wheeler</option>
                   <option value="Other">Other</option>
                 </select>
               </div>
