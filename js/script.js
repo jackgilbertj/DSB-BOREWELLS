@@ -3677,6 +3677,7 @@
     const voiceReplyBtn = $('#help-bot-voice-reply-btn');
     const voiceReplyIcon = $('#help-bot-voice-reply-icon');
     const quickChips = $('#help-bot-quick-chips');
+    const botAvatar = $('#help-bot-avatar');
 
     if (!panel || !fab || !form || !input || !messagesEl) return;
 
@@ -3684,6 +3685,15 @@
     let voiceReplyEnabled = false;
     let recognition = null;
     let isListening = false;
+    let userTypingTimer = null;
+
+    function setBotTyping(active) {
+      if (botAvatar) botAvatar.classList.toggle('is-typing', Boolean(active));
+    }
+
+    function setBotSpeaking(active) {
+      if (botAvatar) botAvatar.classList.toggle('is-speaking', Boolean(active));
+    }
 
     function speakText(text) {
       if (!voiceReplyEnabled || !('speechSynthesis' in window)) return;
@@ -3692,13 +3702,46 @@
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = botLang;
         utter.rate = 1;
+        utter.onstart = () => setBotSpeaking(true);
+        utter.onend = () => setBotSpeaking(false);
+        utter.onerror = () => setBotSpeaking(false);
         window.speechSynthesis.speak(utter);
       } catch (err) {
+        setBotSpeaking(false);
         console.warn('Speech synthesis unavailable:', err);
       }
     }
 
+    function showTypingBubble() {
+      const bubble = document.createElement('div');
+      bubble.className = 'bot-msg bot-msg-agent bot-typing-bubble';
+      bubble.setAttribute('aria-label', 'DSB Help Bot is typing');
+      bubble.innerHTML = '<span class="bot-typing-dot"></span><span class="bot-typing-dot"></span><span class="bot-typing-dot"></span>';
+      messagesEl.appendChild(bubble);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      setBotTyping(true);
+      return bubble;
+    }
+
     function appendMessage(sender, htmlContent, speakPlainText = '') {
+      if (sender === 'agent' && messagesEl.children.length > 0) {
+        const typingBubble = showTypingBubble();
+        setTimeout(() => {
+          typingBubble.remove();
+          setBotTyping(false);
+          const msg = document.createElement('div');
+          msg.className = 'bot-msg bot-msg-agent';
+          msg.innerHTML = htmlContent;
+          messagesEl.appendChild(msg);
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+          refreshIcons();
+          if (speakPlainText) {
+            speakText(speakPlainText);
+          }
+        }, 220);
+        return;
+      }
+
       const msg = document.createElement('div');
       msg.className = `bot-msg ${sender === 'user' ? 'bot-msg-user' : 'bot-msg-agent'}`;
       msg.innerHTML = htmlContent;
@@ -3901,8 +3944,16 @@
     });
     closeBtn.addEventListener('click', closeHelpBot);
 
+    input.addEventListener('input', () => {
+      setBotTyping(true);
+      clearTimeout(userTypingTimer);
+      userTypingTimer = setTimeout(() => setBotTyping(false), 650);
+    });
+
     form.addEventListener('submit', (e) => {
       e.preventDefault();
+      clearTimeout(userTypingTimer);
+      setBotTyping(false);
       const val = input.value.trim();
       if (!val) return;
       input.value = '';
@@ -3967,16 +4018,19 @@
         recognition.onstart = () => {
           isListening = true;
           micBtn.classList.add('is-listening');
+          setBotSpeaking(true);
           input.placeholder = botLang === 'ta-IN' ? 'Pesunga... (Listening in Tamil)' : 'Speak now... (Listening)';
         };
         recognition.onend = () => {
           isListening = false;
           micBtn.classList.remove('is-listening');
+          setBotSpeaking(false);
           input.placeholder = 'Ask in Tamil / English (e.g. 7764 expiry?)';
         };
         recognition.onerror = (ev) => {
           isListening = false;
           micBtn.classList.remove('is-listening');
+          setBotSpeaking(false);
           if (ev.error !== 'aborted') {
             showToast(`Mic error: ${ev.error}. Please allow microphone access.`, 'warning');
           }
