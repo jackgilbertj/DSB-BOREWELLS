@@ -10,7 +10,7 @@
      CONSTANTS & CONFIG
      ------------------------------------------------------------------- */
   const STORAGE_KEYS = {
-    DATA: 'dsb_borewells_data_v2',
+    DATA: 'dsb_borewells_data_v3',
     AUTH: 'dsb_borewells_auth_v1',
     THEME: 'dsb_borewells_theme_v1'
   };
@@ -265,6 +265,25 @@
     });
   }
 
+  function createProvidedDocs(overrides = {}) {
+    return STANDARD_DOC_TYPES
+      .filter((def) => Boolean(overrides[def.key]))
+      .map((def) => {
+        const ov = overrides[def.key];
+        return {
+          id: uid('doc'),
+          typeKey: def.key,
+          category: def.category,
+          name: ov.name || def.label,
+          number: ov.number || '',
+          issueDate: ov.issueDate || '',
+          expiryDate: ov.expiryDate || '',
+          attachment: ov.attachment || null,
+          isCustom: false
+        };
+      });
+  }
+
   function buildSampleData() {
     const trucks = [
       {
@@ -283,7 +302,7 @@
           startDate: '2026-04-01',
           expiryDate: '2027-03-31'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '72020031260100000056',
             issueDate: '2026-04-01',
@@ -313,7 +332,7 @@
           startDate: '2026-03-21',
           expiryDate: '2027-03-20'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '0915013125P119834129',
             issueDate: '2026-03-21',
@@ -343,7 +362,7 @@
           startDate: '2026-03-20',
           expiryDate: '2027-03-19'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '501302312510003038',
             issueDate: '2026-03-20',
@@ -373,7 +392,7 @@
           startDate: '2026-03-13',
           expiryDate: '2027-03-12'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: 'VOC0573633000106',
             issueDate: '2026-03-13',
@@ -403,7 +422,7 @@
           startDate: '2026-08-29',
           expiryDate: '2027-08-28'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '0915013126P107998585',
             issueDate: '2026-08-29',
@@ -433,7 +452,7 @@
           startDate: '2026-05-25',
           expiryDate: '2027-05-24'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '72020031260100001110',
             issueDate: '2026-05-25',
@@ -463,7 +482,7 @@
           startDate: '2026-05-25',
           expiryDate: '2027-05-24'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '72020031260100001109',
             issueDate: '2026-05-25',
@@ -494,7 +513,7 @@
           expiryDate: '2027-09-04'
         },
         documents: [
-          ...createStandardDocs({
+          ...createProvidedDocs({
             insurance: {
               number: '0915013126P108448281',
               issueDate: '2026-09-05',
@@ -541,7 +560,7 @@
           startDate: '2026-02-14',
           expiryDate: '2027-02-13'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '10003/31/26/636707',
             issueDate: '2026-02-14',
@@ -571,7 +590,7 @@
           startDate: '2026-02-16',
           expiryDate: '2027-02-15'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '10003/31/26/629914',
             issueDate: '2026-02-16',
@@ -601,7 +620,7 @@
           startDate: '2026-08-07',
           expiryDate: '2027-08-06'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '1-8PL361BM',
             issueDate: '2026-08-07',
@@ -631,7 +650,7 @@
           startDate: '2025-05-17',
           expiryDate: '2026-05-16'
         },
-        documents: createStandardDocs({
+        documents: createProvidedDocs({
           insurance: {
             number: '72020031250100000877',
             issueDate: '2025-05-17',
