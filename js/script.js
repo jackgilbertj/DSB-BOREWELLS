@@ -1288,10 +1288,12 @@
       tabsEl.innerHTML = tabs
         .map(
           (tab) => `
-          <button type="button" class="doc-chip ${activeCat === tab.key ? 'is-active' : ''}" data-vs-cat="${tab.key}" aria-pressed="${activeCat === tab.key}">
-            <i data-lucide="${tab.icon}" style="width:14px;height:14px;"></i>
-            <span>${tab.label}</span>
-            <strong>${tab.count}</strong>
+          <button type="button" class="doc-chip-card ${activeCat === tab.key ? 'is-active' : ''}" data-vs-cat="${tab.key}" aria-pressed="${activeCat === tab.key}">
+            <span class="doc-chip-label">
+              <i data-lucide="${tab.icon}" style="width:14px;height:14px;"></i>
+              <span>${tab.label}</span>
+            </span>
+            <span class="doc-chip-value">${tab.count}</span>
           </button>
         `
         )
