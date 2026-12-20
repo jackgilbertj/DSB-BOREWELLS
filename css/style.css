@@ -3559,3 +3559,8 @@ textarea.form-control {
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   }
 }
+
+/* Read-only mode for non-admin users */
+body.role-user [data-admin-only] {
+  display: none !important;
+}

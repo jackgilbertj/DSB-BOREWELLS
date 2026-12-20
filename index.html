@@ -194,7 +194,7 @@
           </form>
 
           <p class="login-disclaimer">
-            Note: This is a frontend demonstration login backed by LocalStorage, not secure server authentication.
+            Admin accounts can edit and publish live updates to all users worldwide. User accounts have view-only access.
           </p>
         </div>
       </section>
@@ -274,10 +274,10 @@
 
       <footer class="sidebar-footer">
         <div class="sidebar-user">
-          <div class="user-avatar" aria-hidden="true">DS</div>
+          <div class="user-avatar" id="user-avatar-initials" aria-hidden="true">DS</div>
           <div class="user-meta">
-            <span class="user-name">DSB Admin</span>
-            <span class="user-role">Fleet Manager</span>
+            <span class="user-name" id="user-display-name">DSB Admin</span>
+            <span class="user-role" id="user-role-label">Fleet Manager</span>
           </div>
         </div>
         <button type="button" id="logout-btn" class="nav-item nav-item-logout">
@@ -326,6 +326,7 @@
         </div>
 
         <div class="topbar-right">
+          <span id="readonly-badge" class="status-badge status-missing" hidden>View Only</span>
           <div class="today-chip" title="Current system date used for expiry calculations">
             <i data-lucide="calendar" aria-hidden="true"></i>
             <time id="today-date-label">—</time>
@@ -345,7 +346,7 @@
               <h1 id="dashboard-title" class="page-title">Fleet Overview</h1>
               <p class="page-subtitle">Monitor vehicle compliance, active insurance, driver licences, and upcoming renewals.</p>
             </div>
-            <div class="page-actions">
+            <div class="page-actions" data-admin-only>
               <button type="button" class="btn btn-secondary" data-action="open-add-driver">
                 <i data-lucide="user-plus"></i>
                 <span>Add Driver</span>
@@ -436,7 +437,7 @@
               <h1 id="trucks-title" class="page-title">Trucks &amp; Vehicles</h1>
               <p class="page-subtitle">Manage your borewell rigs, insurance policies, permits, and vehicle documents.</p>
             </div>
-            <div class="page-actions">
+            <div class="page-actions" data-admin-only>
               <button type="button" class="btn btn-primary" data-action="open-add-truck">
                 <i data-lucide="plus"></i>
                 <span>Add New Truck</span>
@@ -495,7 +496,7 @@
               <h1 id="drivers-title" class="page-title">Drivers</h1>
               <p class="page-subtitle">Manage crew members, driving licences, expiry alerts, and assigned vehicles.</p>
             </div>
-            <div class="page-actions">
+            <div class="page-actions" data-admin-only>
               <button type="button" class="btn btn-primary" data-action="open-add-driver">
                 <i data-lucide="plus"></i>
                 <span>Add New Driver</span>
@@ -643,7 +644,7 @@
 
                 <hr class="divider">
 
-                <form id="settings-company-form" class="inline-setting-form">
+                <form id="settings-company-form" class="inline-setting-form" data-admin-only>
                   <div class="form-group">
                     <label for="settings-company-name">Company Display Name</label>
                     <div class="inline-input-group">
@@ -745,7 +746,7 @@
                     <strong class="setting-label">Restore from JSON Backup</strong>
                     <p class="setting-desc">Upload a previously exported DSB Borewells <code>.json</code> file.</p>
                   </div>
-                  <label class="btn btn-secondary file-btn-label" for="import-json-input">
+                  <label class="btn btn-secondary file-btn-label" for="import-json-input" data-admin-only>
                     <i data-lucide="upload"></i>
                     <span>Import JSON</span>
                     <input type="file" id="import-json-input" accept="application/json,.json" hidden>
@@ -764,7 +765,7 @@
 
                 <hr class="divider">
 
-                <div class="danger-actions-row">
+                <div class="danger-actions-row" data-admin-only>
                   <button type="button" class="btn btn-secondary" id="load-demo-data-btn">
                     <i data-lucide="sparkles"></i>
                     <span>Restore Sample Data</span>

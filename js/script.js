@@ -11,13 +11,13 @@
      ------------------------------------------------------------------- */
   const STORAGE_KEYS = {
     DATA: 'dsb_borewells_data_v3',
-    AUTH: 'dsb_borewells_auth_v1',
+    AUTH: 'dsb_borewells_auth_v2',
     THEME: 'dsb_borewells_theme_v1'
   };
 
-  const DEMO_CREDENTIALS = {
-    userId: 'DSB',
-    password: 'DSB@123'
+  const AUTH_ACCOUNTS = {
+    jack: { password: 'Dsb@123', role: 'admin', displayName: 'Jack (Admin)', roleLabel: 'Admin · Full Access' },
+    user: { password: '1234', role: 'user', displayName: 'DSB User', roleLabel: 'View Only' }
   };
 
   const MAX_ATTACHMENT_BYTES = 300 * 1024; // 300 KB per file for LocalStorage safety
@@ -48,6 +48,8 @@
       trucks: [],
       drivers: []
     },
+    auth: null,
+    cloudUpdatedAt: 0,
     currentView: 'dashboard',
     selectedTruckId: null,
     selectedDriverId: null,
@@ -720,12 +722,135 @@
     }
     // First-time load: seed demo data
     state.data = buildSampleData();
-    saveData(false);
+    saveData(false, false);
   }
 
-  function saveData(notifyOnQuota = true) {
+  function isAdmin() {
+    return Boolean(state.auth && state.auth.role === 'admin');
+  }
+
+  function applyRoleUI() {
+    const admin = isAdmin();
+    document.body.classList.toggle('role-user', !admin);
+    const badge = $('#readonly-badge');
+    if (badge) badge.hidden = admin;
+
+    const userId = (state.auth && state.auth.userId) || 'user';
+    const meta = AUTH_ACCOUNTS[userId] || {
+      displayName: admin ? 'Admin' : 'User',
+      roleLabel: admin ? 'Admin · Full Access' : 'View Only'
+    };
+    const avatarEl = $('#user-avatar-initials');
+    const nameEl = $('#user-display-name');
+    const roleEl = $('#user-role-label');
+    if (avatarEl) avatarEl.textContent = userId.slice(0, 2).toUpperCase();
+    if (nameEl) nameEl.textContent = meta.displayName;
+    if (roleEl) roleEl.textContent = meta.roleLabel;
+  }
+
+  let cloudSyncTimer = null;
+  let isSyncingCloud = false;
+
+  async function pushToCloud() {
+    if (!isAdmin() || !state.auth || !state.auth.token) return;
+    try {
+      const res = await fetch('/api/fleet', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Basic ${state.auth.token}`
+        },
+        body: JSON.stringify({ data: state.data })
+      });
+      if (res.ok) {
+        const result = await res.json();
+        if (result && result.updatedAt) {
+          state.cloudUpdatedAt = result.updatedAt;
+        }
+      }
+    } catch (err) {
+      console.warn('Cloud push skipped/failed:', err);
+    }
+  }
+
+  async function syncFromCloud(notifyOnChange = false) {
+    if (!state.auth || !state.auth.token || isSyncingCloud) return;
+    isSyncingCloud = true;
+    try {
+      const res = await fetch('/api/fleet', {
+        method: 'GET',
+        headers: {
+          Authorization: `Basic ${state.auth.token}`
+        },
+        cache: 'no-store'
+      });
+      if (res.status === 401) {
+        clearAuth();
+        showLoginView();
+        return;
+      }
+      if (!res.ok) return;
+
+      const payload = await res.json();
+      if (payload && payload.role) {
+        state.auth.role = payload.role;
+        applyRoleUI();
+      }
+      if (payload && payload.empty && isAdmin()) {
+        await pushToCloud();
+        return;
+      }
+      if (payload && !payload.empty && payload.data && Array.isArray(payload.data.trucks)) {
+        const incomingTs = Number(payload.updatedAt || 0);
+        if (incomingTs && incomingTs !== state.cloudUpdatedAt) {
+          state.cloudUpdatedAt = incomingTs;
+          state.data = {
+            companyName: payload.data.companyName || 'DSB BOREWELLS',
+            trucks: payload.data.trucks,
+            drivers: Array.isArray(payload.data.drivers) ? payload.data.drivers : []
+          };
+          localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(state.data));
+          const anyModalOpen = $$('.modal-overlay').some((m) => !m.hidden);
+          if (!anyModalOpen) {
+            syncBranding();
+            renderCurrentView();
+            refreshIcons();
+          }
+          if (notifyOnChange) {
+            showToast('Live fleet data updated by Admin.', 'info');
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Cloud sync skipped/failed:', err);
+    } finally {
+      isSyncingCloud = false;
+    }
+  }
+
+  function startLiveSync() {
+    stopLiveSync();
+    syncFromCloud(false);
+    cloudSyncTimer = setInterval(() => {
+      if (!document.hidden && isAuthenticated()) {
+        syncFromCloud(true);
+      }
+    }, 10000);
+  }
+
+  function stopLiveSync() {
+    if (cloudSyncTimer) {
+      clearInterval(cloudSyncTimer);
+      cloudSyncTimer = null;
+    }
+  }
+
+  function saveData(notifyOnQuota = true, syncCloud = true) {
     try {
       localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(state.data));
+      if (syncCloud && isAdmin()) {
+        pushToCloud();
+      }
       return true;
     } catch (err) {
       console.error('LocalStorage save failed:', err);
@@ -736,24 +861,43 @@
     }
   }
 
-  function isAuthenticated() {
-    return (
-      localStorage.getItem(STORAGE_KEYS.AUTH) === 'true' ||
-      sessionStorage.getItem(STORAGE_KEYS.AUTH) === 'true'
-    );
+  function readStoredAuth() {
+    const raw = localStorage.getItem(STORAGE_KEYS.AUTH) || sessionStorage.getItem(STORAGE_KEYS.AUTH);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.userId && parsed.role && parsed.token) {
+        return parsed;
+      }
+    } catch {
+      return null;
+    }
+    return null;
   }
 
-  function setAuthenticated(remember) {
+  function isAuthenticated() {
+    if (!state.auth) {
+      state.auth = readStoredAuth();
+    }
+    return Boolean(state.auth && state.auth.token);
+  }
+
+  function setAuthenticated(authObj, remember) {
+    state.auth = authObj;
     localStorage.removeItem(STORAGE_KEYS.AUTH);
     sessionStorage.removeItem(STORAGE_KEYS.AUTH);
+    const serialized = JSON.stringify(authObj);
     if (remember) {
-      localStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+      localStorage.setItem(STORAGE_KEYS.AUTH, serialized);
     } else {
-      sessionStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+      sessionStorage.setItem(STORAGE_KEYS.AUTH, serialized);
     }
   }
 
   function clearAuth() {
+    state.auth = null;
+    state.cloudUpdatedAt = 0;
+    stopLiveSync();
     localStorage.removeItem(STORAGE_KEYS.AUTH);
     sessionStorage.removeItem(STORAGE_KEYS.AUTH);
   }
@@ -1434,13 +1578,13 @@
               <div class="truck-card-foot">
                 <span class="cell-sub">${issueCount > 0 ? `${issueCount} ${issueCount === 1 ? 'alert needs' : 'alerts need'} attention` : `${(t.documents || []).length} documents tracked`}</span>
                 <div class="row-actions" data-stop-prop>
-                  <button type="button" class="icon-btn icon-btn-bordered" title="Update Documents" aria-label="Update documents for ${escapeHtml(t.plate)}" data-quick-docs="${escapeHtml(t.id)}">
+                  <button type="button" class="icon-btn icon-btn-bordered" data-admin-only title="Update Documents" aria-label="Update documents for ${escapeHtml(t.plate)}" data-quick-docs="${escapeHtml(t.id)}">
                     <i data-lucide="file-pen-line"></i>
                   </button>
-                  <button type="button" class="icon-btn icon-btn-bordered" title="Edit Truck" aria-label="Edit ${escapeHtml(t.plate)}" data-edit-truck="${escapeHtml(t.id)}">
+                  <button type="button" class="icon-btn icon-btn-bordered" data-admin-only title="Edit Truck" aria-label="Edit ${escapeHtml(t.plate)}" data-edit-truck="${escapeHtml(t.id)}">
                     <i data-lucide="pencil"></i>
                   </button>
-                  <button type="button" class="icon-btn icon-btn-bordered danger" title="Delete Truck" aria-label="Delete ${escapeHtml(t.plate)}" data-delete-truck="${escapeHtml(t.id)}">
+                  <button type="button" class="icon-btn icon-btn-bordered danger" data-admin-only title="Delete Truck" aria-label="Delete ${escapeHtml(t.plate)}" data-delete-truck="${escapeHtml(t.id)}">
                     <i data-lucide="trash-2"></i>
                   </button>
                 </div>
@@ -1500,13 +1644,13 @@
                     <button type="button" class="icon-btn icon-btn-bordered" title="View Details" aria-label="View details for ${escapeHtml(t.plate)}" data-open-truck="${escapeHtml(t.id)}">
                       <i data-lucide="eye"></i>
                     </button>
-                    <button type="button" class="icon-btn icon-btn-bordered" title="Edit Truck" aria-label="Edit ${escapeHtml(t.plate)}" data-edit-truck="${escapeHtml(t.id)}">
+                    <button type="button" class="icon-btn icon-btn-bordered" data-admin-only title="Edit Truck" aria-label="Edit ${escapeHtml(t.plate)}" data-edit-truck="${escapeHtml(t.id)}">
                       <i data-lucide="pencil"></i>
                     </button>
-                    <button type="button" class="icon-btn icon-btn-bordered" title="Update Documents" aria-label="Update documents for ${escapeHtml(t.plate)}" data-quick-docs="${escapeHtml(t.id)}">
+                    <button type="button" class="icon-btn icon-btn-bordered" data-admin-only title="Update Documents" aria-label="Update documents for ${escapeHtml(t.plate)}" data-quick-docs="${escapeHtml(t.id)}">
                       <i data-lucide="file-pen-line"></i>
                     </button>
-                    <button type="button" class="icon-btn icon-btn-bordered danger" title="Delete Truck" aria-label="Delete ${escapeHtml(t.plate)}" data-delete-truck="${escapeHtml(t.id)}">
+                    <button type="button" class="icon-btn icon-btn-bordered danger" data-admin-only title="Delete Truck" aria-label="Delete ${escapeHtml(t.plate)}" data-delete-truck="${escapeHtml(t.id)}">
                       <i data-lucide="trash-2"></i>
                     </button>
                   </div>
@@ -1547,7 +1691,7 @@
           <i data-lucide="arrow-left"></i>
           <span>Back to Trucks</span>
         </button>
-        <div class="page-actions">
+        <div class="page-actions" data-admin-only>
           <button type="button" class="btn btn-secondary btn-sm" data-quick-docs="${escapeHtml(truck.id)}">
             <i data-lucide="file-pen-line"></i>
             <span>Update Documents</span>
@@ -1871,10 +2015,10 @@
                     <button type="button" class="icon-btn icon-btn-bordered" title="View Profile" aria-label="View profile for ${escapeHtml(d.name)}" data-open-driver="${escapeHtml(d.id)}">
                       <i data-lucide="eye"></i>
                     </button>
-                    <button type="button" class="icon-btn icon-btn-bordered" title="Edit Driver" aria-label="Edit ${escapeHtml(d.name)}" data-edit-driver="${escapeHtml(d.id)}">
+                    <button type="button" class="icon-btn icon-btn-bordered" data-admin-only title="Edit Driver" aria-label="Edit ${escapeHtml(d.name)}" data-edit-driver="${escapeHtml(d.id)}">
                       <i data-lucide="pencil"></i>
                     </button>
-                    <button type="button" class="icon-btn icon-btn-bordered danger" title="Delete Driver" aria-label="Delete ${escapeHtml(d.name)}" data-delete-driver="${escapeHtml(d.id)}">
+                    <button type="button" class="icon-btn icon-btn-bordered danger" data-admin-only title="Delete Driver" aria-label="Delete ${escapeHtml(d.name)}" data-delete-driver="${escapeHtml(d.id)}">
                       <i data-lucide="trash-2"></i>
                     </button>
                   </div>
@@ -1914,11 +2058,11 @@
           <span>Back to Drivers</span>
         </button>
         <div class="page-actions">
-          <button type="button" class="btn btn-primary btn-sm" data-edit-driver="${escapeHtml(driver.id)}">
+          <button type="button" class="btn btn-primary btn-sm" data-admin-only data-edit-driver="${escapeHtml(driver.id)}">
             <i data-lucide="pencil"></i>
             <span>Edit Driver</span>
           </button>
-          <button type="button" class="btn btn-danger-outline btn-sm" data-delete-driver="${escapeHtml(driver.id)}">
+          <button type="button" class="btn btn-danger-outline btn-sm" data-admin-only data-delete-driver="${escapeHtml(driver.id)}">
             <i data-lucide="trash-2"></i>
             <span>Delete</span>
           </button>
@@ -2208,8 +2352,8 @@
 
               const actionBtn =
                 item.ownerType === 'truck'
-                  ? `<button type="button" class="btn btn-secondary btn-sm" data-quick-docs="${escapeHtml(item.ownerId)}">Update</button>`
-                  : `<button type="button" class="btn btn-secondary btn-sm" data-edit-driver="${escapeHtml(item.ownerId)}">Edit</button>`;
+                  ? `<button type="button" class="btn btn-secondary btn-sm" data-admin-only data-quick-docs="${escapeHtml(item.ownerId)}">Update</button>`
+                  : `<button type="button" class="btn btn-secondary btn-sm" data-admin-only data-edit-driver="${escapeHtml(item.ownerId)}">Edit</button>`;
 
               return `<tr>
                 <td>
@@ -2952,8 +3096,10 @@
     $('#app-view').hidden = false;
     const botRoot = $('#help-bot-root');
     if (botRoot) botRoot.hidden = false;
+    applyRoleUI();
     syncBranding();
     navigateTo('dashboard');
+    startLiveSync();
   }
 
   let loginSuccessTimer = null;
@@ -2986,6 +3132,8 @@
       clearTimeout(loginSuccessTimer);
       loginSuccessTimer = null;
     }
+    stopLiveSync();
+    document.body.classList.remove('role-user');
     const botRoot = $('#help-bot-root');
     if (botRoot) botRoot.hidden = true;
     const botPanel = $('#help-bot-panel');
@@ -3007,7 +3155,7 @@
      ------------------------------------------------------------------- */
   function bindEvents() {
     // Login form
-    $('#login-form').addEventListener('submit', (e) => {
+    $('#login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (loginSuccessTimer) return;
 
@@ -3018,7 +3166,47 @@
       const okBox = $('#login-success');
       const btn = $('#login-submit-btn');
 
-      if (userId === DEMO_CREDENTIALS.userId && password === DEMO_CREDENTIALS.password) {
+      const token = btoa(`${userId}:${password}`);
+      let verifiedRole = null;
+
+      btn.disabled = true;
+      btn.innerHTML = `<span>Signing in…</span>`;
+
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'GET',
+          headers: { Authorization: `Basic ${token}` },
+          cache: 'no-store'
+        });
+
+        if (res.ok) {
+          const payload = await res.json();
+          verifiedRole = payload.role;
+          if (payload && !payload.empty && payload.data && Array.isArray(payload.data.trucks)) {
+            state.cloudUpdatedAt = Number(payload.updatedAt || 0);
+            state.data = {
+              companyName: payload.data.companyName || 'DSB BOREWELLS',
+              trucks: payload.data.trucks,
+              drivers: Array.isArray(payload.data.drivers) ? payload.data.drivers : []
+            };
+            localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(state.data));
+          }
+        } else if (res.status === 401) {
+          verifiedRole = null;
+        } else {
+          const localAcc = AUTH_ACCOUNTS[userId];
+          if (localAcc && localAcc.password === password) {
+            verifiedRole = localAcc.role;
+          }
+        }
+      } catch {
+        const localAcc = AUTH_ACCOUNTS[userId];
+        if (localAcc && localAcc.password === password) {
+          verifiedRole = localAcc.role;
+        }
+      }
+
+      if (verifiedRole) {
         errBox.hidden = true;
         $('#login-userid').classList.remove('is-error');
         $('#login-password').classList.remove('is-error');
@@ -3031,13 +3219,20 @@
         btn.innerHTML = `<i data-lucide="check-circle-2"></i><span>Verified! Opening dashboard…</span>`;
         refreshIcons();
 
-        setAuthenticated(remember);
+        setAuthenticated({ userId, role: verifiedRole, token }, remember);
         loginSuccessTimer = setTimeout(() => {
           loginSuccessTimer = null;
           showAppView();
-          showToast(`Welcome back, ${userId}.`);
-        }, 1050);
+          showToast(
+            verifiedRole === 'admin'
+              ? `Welcome back, ${userId} (Admin).`
+              : `Signed in as ${userId} (View-Only Mode).`
+          );
+        }, 850);
       } else {
+        btn.disabled = false;
+        btn.innerHTML = `<span>Sign in</span><i data-lucide="arrow-right"></i>`;
+        refreshIcons();
         okBox.hidden = true;
         $('#login-error-text').textContent = 'Invalid User ID or password. Please try again.';
         errBox.hidden = false;
@@ -3158,6 +3353,10 @@
       // Quick actions
       const actionEl = target.closest('[data-action]');
       if (actionEl) {
+        if (!isAdmin()) {
+          showToast('View-only mode: Only Admin can edit.', 'warning');
+          return;
+        }
         const action = actionEl.getAttribute('data-action');
         if (action === 'open-add-truck') openTruckModal(null);
         if (action === 'open-add-driver') openDriverModal(null);
@@ -3267,30 +3466,50 @@
       const quickDocsBtn = target.closest('[data-quick-docs]');
       if (quickDocsBtn) {
         e.stopPropagation();
+        if (!isAdmin()) {
+          showToast('View-only mode: Only Admin can edit.', 'warning');
+          return;
+        }
         openQuickDocsModal(quickDocsBtn.getAttribute('data-quick-docs'));
         return;
       }
       const editTruckBtn = target.closest('[data-edit-truck]');
       if (editTruckBtn) {
         e.stopPropagation();
+        if (!isAdmin()) {
+          showToast('View-only mode: Only Admin can edit.', 'warning');
+          return;
+        }
         openTruckModal(editTruckBtn.getAttribute('data-edit-truck'));
         return;
       }
       const delTruckBtn = target.closest('[data-delete-truck]');
       if (delTruckBtn) {
         e.stopPropagation();
+        if (!isAdmin()) {
+          showToast('View-only mode: Only Admin can edit.', 'warning');
+          return;
+        }
         deleteTruck(delTruckBtn.getAttribute('data-delete-truck'));
         return;
       }
       const editDriverBtn = target.closest('[data-edit-driver]');
       if (editDriverBtn) {
         e.stopPropagation();
+        if (!isAdmin()) {
+          showToast('View-only mode: Only Admin can edit.', 'warning');
+          return;
+        }
         openDriverModal(editDriverBtn.getAttribute('data-edit-driver'));
         return;
       }
       const delDriverBtn = target.closest('[data-delete-driver]');
       if (delDriverBtn) {
         e.stopPropagation();
+        if (!isAdmin()) {
+          showToast('View-only mode: Only Admin can edit.', 'warning');
+          return;
+        }
         deleteDriver(delDriverBtn.getAttribute('data-delete-driver'));
         return;
       }
@@ -4069,6 +4288,13 @@
     bindEvents();
     initHelpBot();
     refreshIcons();
+
+    // Sync immediately when returning to the tab
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && isAuthenticated()) {
+        syncFromCloud(true);
+      }
+    });
 
     if (isAuthenticated()) {
       showAppView();
