@@ -4451,7 +4451,65 @@
       }
     }
 
+    let isDraggingFab = false;
+    let suppressFabClick = false;
+    let fabDragStart = null;
+    const botRoot = $('#help-bot-root');
+
+    fab.addEventListener('pointerdown', (e) => {
+      if (e.button === 2 || !botRoot) return;
+      const rect = botRoot.getBoundingClientRect();
+      fabDragStart = {
+        x: e.clientX,
+        y: e.clientY,
+        left: rect.left,
+        top: rect.top
+      };
+      isDraggingFab = false;
+      fab.setPointerCapture(e.pointerId);
+    });
+
+    fab.addEventListener('pointermove', (e) => {
+      if (!fabDragStart || !botRoot) return;
+      const dx = e.clientX - fabDragStart.x;
+      const dy = e.clientY - fabDragStart.y;
+      if (!isDraggingFab && Math.hypot(dx, dy) > 6) {
+        isDraggingFab = true;
+        suppressFabClick = true;
+        fab.classList.add('is-dragging');
+      }
+      if (isDraggingFab) {
+        const maxLeft = Math.max(8, window.innerWidth - botRoot.offsetWidth - 8);
+        const maxTop = Math.max(8, window.innerHeight - botRoot.offsetHeight - 8);
+        const nextLeft = Math.min(maxLeft, Math.max(8, fabDragStart.left + dx));
+        const nextTop = Math.min(maxTop, Math.max(8, fabDragStart.top + dy));
+        botRoot.style.left = `${nextLeft}px`;
+        botRoot.style.top = `${nextTop}px`;
+        botRoot.style.right = 'auto';
+        botRoot.style.bottom = 'auto';
+      }
+    });
+
+    function endFabDrag(e) {
+      if (!fabDragStart) return;
+      fabDragStart = null;
+      isDraggingFab = false;
+      fab.classList.remove('is-dragging');
+      try {
+        if (e && e.pointerId !== undefined) fab.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+
+    fab.addEventListener('pointerup', endFabDrag);
+    fab.addEventListener('pointercancel', endFabDrag);
+
     fab.addEventListener('click', () => {
+      if (suppressFabClick) {
+        suppressFabClick = false;
+        return;
+      }
       if (panel.hidden) openHelpBot();
       else closeHelpBot();
     });
