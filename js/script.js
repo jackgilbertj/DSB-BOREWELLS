@@ -1249,6 +1249,29 @@
   function renderDashboard() {
     const stats = computeSummaryStats();
 
+    // Vehicle Number Tiles (before KPI cards)
+    const vehicleTilesEl = $('#dashboard-vehicle-tiles');
+    if (vehicleTilesEl) {
+      vehicleTilesEl.innerHTML = (state.data.trucks || [])
+        .map((t) => {
+          const ins = getExpiryInfo(t.insurance && t.insurance.expiryDate);
+          return `
+            <button type="button" class="kpi-card" data-open-truck="${escapeHtml(t.id)}">
+              <div class="kpi-top">
+                <span class="kpi-label">${escapeHtml(t.type || 'Vehicle')}</span>
+                <span class="kpi-icon kpi-icon-blue"><i data-lucide="truck"></i></span>
+              </div>
+              <div class="vehicle-tile-plate">${escapeHtml(t.plate)}</div>
+              <div class="kpi-foot vehicle-tile-foot">
+                <span>${escapeHtml(t.name)}</span>
+                <span class="status-badge ${ins.className}"><span class="status-dot"></span>${escapeHtml(ins.shortText)}</span>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+    }
+
     // KPI Cards
     const kpiHtml = `
       <button type="button" class="kpi-card" data-kpi-nav="trucks">

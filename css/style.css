@@ -3564,3 +3564,19 @@ textarea.form-control {
 body.role-user [data-admin-only] {
   display: none !important;
 }
+
+.vehicle-tile-plate {
+  font-size: clamp(16px, 1.45vw, 20px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.vehicle-tile-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
