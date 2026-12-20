@@ -52,6 +52,8 @@
     auth: null,
     loginLogs: [],
     accounts: [],
+    pendingRequests: [],
+    myRequests: [],
     cloudUpdatedAt: 0,
     currentView: 'dashboard',
     selectedTruckId: null,
@@ -813,6 +815,19 @@
           renderAdminCreds();
         }
       }
+      if (payload && Array.isArray(payload.pendingRequests)) {
+        state.pendingRequests = payload.pendingRequests;
+        updateSidebarCounters();
+        if (state.currentView === 'admin-access') {
+          renderAdminPendingRequests();
+        }
+      }
+      if (payload && Array.isArray(payload.myRequests)) {
+        state.myRequests = payload.myRequests;
+        if (state.currentView === 'add-document') {
+          renderUserMyRequests();
+        }
+      }
       if (payload && payload.empty && isAdmin()) {
         state.data = buildSampleData();
         await pushToCloud(false);
@@ -1190,6 +1205,8 @@
       html += `${sep}<span class="breadcrumb-current">Dashboard</span>`;
     } else if (view === 'vehicle-sector') {
       html += `${sep}<span class="breadcrumb-current">Vehicle Sector</span>`;
+    } else if (view === 'add-document') {
+      html += `${sep}<span class="breadcrumb-current">Add Document</span>`;
     } else if (view === 'admin-access') {
       html += `${sep}<span class="breadcrumb-current">Admin Access</span>`;
     } else if (view === 'trucks') {
@@ -1223,6 +1240,12 @@
     const alertCount = stats.expiredCount + stats.urgentDocs.length;
     alertBadge.textContent = alertCount;
     alertBadge.hidden = alertCount === 0;
+    const reqBadge = $('#nav-pending-requests-badge');
+    if (reqBadge) {
+      const pendingCount = (state.pendingRequests || []).filter((r) => r.status === 'pending').length;
+      reqBadge.textContent = pendingCount;
+      reqBadge.hidden = pendingCount === 0;
+    }
   }
 
   function renderCurrentView() {
@@ -1237,6 +1260,9 @@
         break;
       case 'vehicle-sector':
         renderVehicleSector();
+        break;
+      case 'add-document':
+        renderAddDocumentView();
         break;
       case 'admin-access':
         renderAdminAccessView();
@@ -3336,6 +3362,12 @@
           if (Array.isArray(payload.accounts)) {
             state.accounts = payload.accounts;
           }
+          if (Array.isArray(payload.pendingRequests)) {
+            state.pendingRequests = payload.pendingRequests;
+          }
+          if (Array.isArray(payload.myRequests)) {
+            state.myRequests = payload.myRequests;
+          }
           if (payload && !payload.empty && payload.data && Array.isArray(payload.data.trucks)) {
             state.cloudUpdatedAt = Number(payload.updatedAt || 0);
             state.data = {
@@ -4680,12 +4712,319 @@
     if ($('#agent-new-vehicle-type-group')) $('#agent-new-vehicle-type-group').hidden = !isNewVehicle;
   }
 
+  function renderAdminPendingRequests() {
+    const container = $('#admin-pending-requests-container');
+    const countEl = $('#admin-pending-count');
+    if (!container) return;
+
+    const pending = (state.pendingRequests || []).filter((r) => r.status === 'pending');
+    if (countEl) countEl.textContent = `${pending.length} Pending`;
+
+    if (pending.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'inbox',
+        title: 'No pending document approvals',
+        desc: 'When Users submit documents from Add Document, they will appear here for your approval.'
+      });
+      return;
+    }
+
+    const typeLabels = {
+      insurance: 'Insurance Policy',
+      rc: 'Registration Certificate (RC)',
+      driver_licence: 'Driver Licence',
+      puc: 'PUC Certificate',
+      fitness: 'Fitness Certificate',
+      road_tax: 'Road Tax',
+      national_permit: 'National Permit',
+      state_permit: 'State Permit',
+      other: 'Other Document'
+    };
+
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Submitted By</th>
+            <th>Document &amp; Target</th>
+            <th>Doc No. &amp; Dates</th>
+            <th>File</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${pending
+            .map((req) => {
+              const dt = new Date(req.submittedAt);
+              const when = Number.isNaN(dt.getTime())
+                ? '—'
+                : dt.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
+              const truck = req.targetVehicleId && req.targetVehicleId !== '__new__' ? getTruckById(req.targetVehicleId) : null;
+              const targetText =
+                req.docType === 'driver_licence'
+                  ? `Driver: ${req.driverName || 'New Driver'}`
+                  : truck
+                    ? `${truck.plate} (${truck.name})`
+                    : `+ New: ${req.newPlate || 'Unspecified'} (${req.newVehicleType || 'Truck'})`;
+              const fileBtn = req.attachment && req.attachment.dataUrl
+                ? `<button type="button" class="btn btn-secondary btn-sm" data-preview-pending="${escapeHtml(req.id)}">View File</button>`
+                : '<span class="cell-sub">No file</span>';
+              return `<tr>
+                <td>
+                  <strong>${escapeHtml(req.submittedBy)}</strong>
+                  <div class="cell-sub">${escapeHtml(when)}</div>
+                </td>
+                <td>
+                  <div class="cell-primary">${escapeHtml(typeLabels[req.docType] || req.docType)}</div>
+                  <div class="cell-sub">${escapeHtml(targetText)}</div>
+                  ${req.notes ? `<div class="cell-sub">${escapeHtml(req.notes)}</div>` : ''}
+                </td>
+                <td class="tabular">
+                  <div>${escapeHtml(req.docNumber || '—')}</div>
+                  <div class="cell-sub">${escapeHtml(formatDisplayDate(req.issueDate))} → ${escapeHtml(formatDisplayDate(req.expiryDate))}</div>
+                  ${req.insurer ? `<div class="cell-sub">${escapeHtml(req.insurer)}</div>` : ''}
+                </td>
+                <td>${fileBtn}</td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" data-approve-req="${escapeHtml(req.id)}">Approve</button>
+                    <button type="button" class="btn btn-danger-outline btn-sm" data-reject-req="${escapeHtml(req.id)}">Reject</button>
+                  </div>
+                </td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
   function renderAdminAccessView() {
     if (!isAdmin()) return;
     renderAdminLoginLogs();
     renderAdminCreds();
+    renderAdminPendingRequests();
     populateAgentVehicleSelect();
     toggleAgentFormFields();
+  }
+
+  function populateUserReqVehicleSelect() {
+    const sel = $('#user-req-vehicle');
+    if (!sel) return;
+    const trucks = state.data.trucks || [];
+    const opts = trucks.map(
+      (t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.plate)} — ${escapeHtml(t.name)}</option>`
+    );
+    opts.push('<option value="__new__">+ New Vehicle</option>');
+    sel.innerHTML = opts.join('');
+  }
+
+  function toggleUserReqFields() {
+    const docType = $('#user-req-doctype')?.value || 'insurance';
+    const targetVal = $('#user-req-vehicle')?.value || '';
+    const isDriver = docType === 'driver_licence';
+    const isNewVehicle = !isDriver && targetVal === '__new__';
+
+    if ($('#user-req-vehicle-group')) $('#user-req-vehicle-group').hidden = isDriver;
+    if ($('#user-req-driver-name-group')) $('#user-req-driver-name-group').hidden = !isDriver;
+    if ($('#user-req-driver-phone-group')) $('#user-req-driver-phone-group').hidden = !isDriver;
+    if ($('#user-req-new-plate-group')) $('#user-req-new-plate-group').hidden = !isNewVehicle;
+    if ($('#user-req-new-vtype-group')) $('#user-req-new-vtype-group').hidden = !isNewVehicle;
+  }
+
+  function renderUserMyRequests() {
+    const container = $('#user-my-requests-container');
+    if (!container) return;
+    const list = isAdmin() ? (state.pendingRequests || []) : (state.myRequests || []);
+    if (list.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'clock',
+        title: 'No submissions yet',
+        desc: 'Submit a vehicle document or driver licence on the left to send it to Admin for approval.'
+      });
+      return;
+    }
+
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>Number</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${list
+            .map((r) => {
+              const badge =
+                r.status === 'approved'
+                  ? '<span class="status-badge status-valid"><span class="status-dot"></span>Approved</span>'
+                  : r.status === 'rejected'
+                    ? '<span class="status-badge status-expired"><span class="status-dot"></span>Rejected</span>'
+                    : '<span class="status-badge status-warning"><span class="status-dot"></span>Pending Admin</span>';
+              const target = r.docType === 'driver_licence' ? (r.driverName || 'Driver') : (r.newPlate || (getTruckById(r.targetVehicleId)?.plate) || 'Vehicle');
+              return `<tr>
+                <td>
+                  <strong>${escapeHtml(r.docType.replace('_', ' ').toUpperCase())}</strong>
+                  <div class="cell-sub">${escapeHtml(target)}</div>
+                </td>
+                <td class="tabular">${escapeHtml(r.docNumber || '—')}</td>
+                <td>${badge}</td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  function renderAddDocumentView() {
+    populateUserReqVehicleSelect();
+    toggleUserReqFields();
+    renderUserMyRequests();
+  }
+
+  function initUserSubmitDoc() {
+    const form = $('#user-submit-doc-form');
+    const fileInput = $('#user-req-file');
+    const fileNote = $('#user-req-file-note');
+    if (!form) return;
+
+    let userPendingAttachment = null;
+
+    $('#user-req-doctype')?.addEventListener('change', toggleUserReqFields);
+    $('#user-req-vehicle')?.addEventListener('change', toggleUserReqFields);
+
+    fileInput?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) {
+        userPendingAttachment = null;
+        if (fileNote) fileNote.textContent = 'Optional: PDF or Photo (images are auto-compressed).';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async () => {
+        let dataUrl = reader.result;
+        if (file.type.startsWith('image/')) {
+          dataUrl = await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const maxDim = 1400;
+              let { width, height } = img;
+              if (width > maxDim || height > maxDim) {
+                const ratio = Math.min(maxDim / width, maxDim / height);
+                width = Math.round(width * ratio);
+                height = Math.round(height * ratio);
+              }
+              canvas.width = width;
+              canvas.height = height;
+              canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+              let q = 0.78;
+              let out = canvas.toDataURL('image/jpeg', q);
+              while (out.length * 0.75 > 240 * 1024 && q > 0.4) {
+                q -= 0.1;
+                out = canvas.toDataURL('image/jpeg', q);
+              }
+              resolve(out);
+            };
+            img.onerror = () => resolve(dataUrl);
+            img.src = dataUrl;
+          });
+        }
+        const approxBytes = Math.round(dataUrl.length * 0.75);
+        if (approxBytes > MAX_ATTACHMENT_BYTES) {
+          userPendingAttachment = null;
+          if (fileNote) fileNote.textContent = 'File is over 300 KB. Details will be submitted without the file.';
+          showToast('File over 300 KB — details will submit without file.', 'warning');
+        } else {
+          userPendingAttachment = {
+            name: file.name,
+            size: approxBytes,
+            type: file.type || 'application/octet-stream',
+            dataUrl
+          };
+          if (fileNote) fileNote.textContent = `Ready: ${file.name} (${formatFileSize(approxBytes)})`;
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.auth || !state.auth.token) return;
+
+      const docType = $('#user-req-doctype').value;
+      const targetVehicleId = $('#user-req-vehicle').value;
+      const newPlate = ($('#user-req-new-plate')?.value || '').trim().toUpperCase();
+      const newVehicleType = $('#user-req-new-vtype')?.value || 'Borewell Rig Truck';
+      const driverName = ($('#user-req-driver-name')?.value || '').trim();
+      const driverPhone = ($('#user-req-driver-phone')?.value || '').trim();
+      const docNumber = ($('#user-req-number')?.value || '').trim();
+      const insurer = ($('#user-req-insurer')?.value || '').trim();
+      const issueDate = $('#user-req-issue')?.value || '';
+      const expiryDate = $('#user-req-expiry')?.value || '';
+      const notes = ($('#user-req-notes')?.value || '').trim();
+
+      if (docType !== 'driver_licence' && targetVehicleId === '__new__' && !newPlate) {
+        showToast('Please enter the New Vehicle Plate.', 'warning');
+        return;
+      }
+      if (docType === 'driver_licence' && !driverName) {
+        showToast('Please enter the Driver Name.', 'warning');
+        return;
+      }
+
+      const btn = $('#user-req-submit-btn');
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`,
+            ...(state.auth.loginAt ? { 'X-DSB-Login-At': String(state.auth.loginAt) } : {})
+          },
+          body: JSON.stringify({
+            action: 'submitRequest',
+            request: {
+              docType,
+              targetVehicleId,
+              newPlate,
+              newVehicleType,
+              driverName,
+              driverPhone,
+              docNumber,
+              insurer,
+              issueDate,
+              expiryDate,
+              notes,
+              attachment: userPendingAttachment
+            }
+          })
+        });
+        const payload = await res.json();
+        if (res.ok && payload.request) {
+          state.myRequests = [payload.request, ...(state.myRequests || [])];
+          userPendingAttachment = null;
+          form.reset();
+          if (fileNote) fileNote.textContent = 'Optional: PDF or Photo (images are auto-compressed).';
+          toggleUserReqFields();
+          renderUserMyRequests();
+          refreshIcons();
+          showToast('Submitted to Admin for approval!');
+        } else {
+          showToast((payload && payload.error) || 'Failed to submit request.', 'error');
+        }
+      } catch (err) {
+        console.warn('Submit request failed:', err);
+        showToast('Offline: could not submit to Admin.', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
   }
 
   function initAdminAccess() {
@@ -5214,6 +5553,12 @@
           if (Array.isArray(payload.accounts)) {
             state.accounts = payload.accounts;
           }
+          if (Array.isArray(payload.pendingRequests)) {
+            state.pendingRequests = payload.pendingRequests;
+          }
+          if (Array.isArray(payload.myRequests)) {
+            state.myRequests = payload.myRequests;
+          }
           if (targetUserId === state.auth.userId) {
             const newToken = btoa(`${targetUserId}:${newPassword}`);
             const remember = Boolean(localStorage.getItem(STORAGE_KEYS.AUTH));
@@ -5227,6 +5572,151 @@
       } catch (err) {
         console.warn('Update password failed:', err);
         showToast('Offline: could not update password.', 'error');
+      }
+    });
+
+    $('#admin-pending-requests-container')?.addEventListener('click', async (e) => {
+      if (!isAdmin() || !state.auth || !state.auth.token) return;
+
+      const prevBtn = e.target.closest('[data-preview-pending]');
+      if (prevBtn) {
+        const reqId = prevBtn.getAttribute('data-preview-pending');
+        const req = (state.pendingRequests || []).find((r) => r.id === reqId);
+        if (!req || !req.attachment || !req.attachment.dataUrl) return;
+        const att = req.attachment;
+        $('#preview-modal-title').textContent = `${req.docType.toUpperCase()} — Submitted by ${req.submittedBy}`;
+        $('#preview-modal-subtitle').textContent = `${att.name} (${formatFileSize(att.size)})`;
+        const link = $('#preview-download-link');
+        link.href = att.dataUrl;
+        link.download = att.name;
+        const body = $('#preview-modal-body');
+        if ((att.type || '').startsWith('image/')) {
+          body.innerHTML = `<img src="${escapeHtml(att.dataUrl)}" alt="${escapeHtml(att.name)}">`;
+        } else if (att.type === 'application/pdf') {
+          body.innerHTML = `<iframe src="${escapeHtml(att.dataUrl)}" title="${escapeHtml(att.name)}"></iframe>`;
+        } else {
+          body.innerHTML = `<p class="empty-desc">Click Download to view this file.</p>`;
+        }
+        openModal('preview-modal');
+        return;
+      }
+
+      const approveBtn = e.target.closest('[data-approve-req]');
+      const rejectBtn = e.target.closest('[data-reject-req]');
+      if (!approveBtn && !rejectBtn) return;
+
+      const reqId = (approveBtn || rejectBtn).getAttribute(approveBtn ? 'data-approve-req' : 'data-reject-req');
+      const req = (state.pendingRequests || []).find((r) => r.id === reqId);
+      if (!req) return;
+
+      if (approveBtn) {
+        if (req.docType === 'driver_licence') {
+          state.data.drivers.unshift({
+            id: uid('drv'),
+            name: req.driverName || 'New Driver',
+            phone: req.driverPhone || '',
+            address: '',
+            licenceNumber: req.docNumber || '',
+            licenceType: 'HMV / Transport',
+            licenceIssueDate: req.issueDate || '',
+            licenceExpiryDate: req.expiryDate || '',
+            assignedTruckId: '',
+            emergencyContact: '',
+            notes: [req.insurer ? `Authority: ${req.insurer}` : '', req.notes].filter(Boolean).join(' · '),
+            createdAt: toISODateLocal(getTodayLocal())
+          });
+        } else {
+          let truck = req.targetVehicleId && req.targetVehicleId !== '__new__' ? getTruckById(req.targetVehicleId) : null;
+          if (!truck) {
+            const plate = (req.newPlate || 'NEW-VEHICLE').toUpperCase();
+            truck = {
+              id: uid('trk'),
+              plate,
+              name: plate,
+              model: '',
+              type: req.newVehicleType || 'Borewell Rig Truck',
+              notes: req.notes || '',
+              createdAt: toISODateLocal(getTodayLocal()),
+              insurance: {
+                company: req.docType === 'insurance' ? req.insurer : '',
+                agentName: '',
+                agentContact: '',
+                policyNumber: req.docType === 'insurance' ? req.docNumber : '',
+                startDate: req.docType === 'insurance' ? req.issueDate : '',
+                expiryDate: req.docType === 'insurance' ? req.expiryDate : ''
+              },
+              documents: []
+            };
+            state.data.trucks.unshift(truck);
+          }
+
+          const typeLabels = {
+            insurance: 'Insurance',
+            rc: 'Registration Certificate (RC)',
+            puc: 'PUC Certificate',
+            fitness: 'Fitness Certificate',
+            road_tax: 'Road Tax',
+            national_permit: 'National Permit',
+            state_permit: 'State Permit',
+            other: 'Other Document'
+          };
+          const label = typeLabels[req.docType] || 'Document';
+          if (!Array.isArray(truck.documents)) truck.documents = [];
+          const existingIdx = truck.documents.findIndex((d) => d.typeKey === req.docType);
+          const docObj = {
+            id: existingIdx >= 0 ? truck.documents[existingIdx].id : uid('doc'),
+            typeKey: req.docType,
+            category: label,
+            name: label,
+            number: req.docNumber || '',
+            issueDate: req.issueDate || '',
+            expiryDate: req.expiryDate || '',
+            attachment: req.attachment || (existingIdx >= 0 ? truck.documents[existingIdx].attachment : null),
+            isCustom: req.docType === 'rc' || req.docType === 'other'
+          };
+          if (existingIdx >= 0) truck.documents[existingIdx] = docObj;
+          else truck.documents.push(docObj);
+
+          if (req.docType === 'insurance') {
+            truck.insurance = {
+              ...(truck.insurance || {}),
+              company: req.insurer || (truck.insurance && truck.insurance.company) || '',
+              policyNumber: req.docNumber || (truck.insurance && truck.insurance.policyNumber) || '',
+              startDate: req.issueDate || (truck.insurance && truck.insurance.startDate) || '',
+              expiryDate: req.expiryDate || (truck.insurance && truck.insurance.expiryDate) || ''
+            };
+          }
+        }
+        saveData();
+      }
+
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({
+            action: 'reviewRequest',
+            requestId: reqId,
+            decision: approveBtn ? 'approved' : 'rejected'
+          })
+        });
+        const payload = await res.json();
+        if (res.ok && Array.isArray(payload.pendingRequests)) {
+          state.pendingRequests = payload.pendingRequests;
+        } else {
+          state.pendingRequests = (state.pendingRequests || []).map((r) =>
+            r.id === reqId ? { ...r, status: approveBtn ? 'approved' : 'rejected' } : r
+          );
+        }
+        updateSidebarCounters();
+        renderAdminPendingRequests();
+        refreshIcons();
+        showToast(approveBtn ? 'Approved and added to live fleet!' : 'Request rejected.', approveBtn ? 'success' : 'info');
+      } catch (err) {
+        console.warn('Review request failed:', err);
       }
     });
 
@@ -5258,6 +5748,7 @@
     bindEvents();
     initHelpBot();
     initAdminAccess();
+    initUserSubmitDoc();
     refreshIcons();
 
     // Sync immediately when returning to the tab

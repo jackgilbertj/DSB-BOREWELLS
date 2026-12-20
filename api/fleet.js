@@ -3,6 +3,7 @@ import { get, put } from '@vercel/blob';
 const BLOB_PATH = 'dsb-fleet-data.json';
 const LOGIN_LOGS_PATH = 'dsb-login-logs.json';
 const AUTH_CONFIG_PATH = 'dsb-auth-config.json';
+const PENDING_REQUESTS_PATH = 'dsb-pending-requests.json';
 
 const DEFAULT_USERS = {
   jack: { password: process.env.DSB_ADMIN_PASSWORD || 'Dsb@123', role: 'admin' },
@@ -129,17 +130,25 @@ export default async function handler(req, res) {
         loginLogs = (await readJsonBlob(LOGIN_LOGS_PATH)) || [];
       }
 
+      const allRequests = (await readJsonBlob(PENDING_REQUESTS_PATH)) || [];
+      const userRequests = Array.isArray(allRequests)
+        ? allRequests.filter((r) => r.submittedBy === auth.userId).map((r) => ({ ...r, attachment: r.attachment ? { name: r.attachment.name, size: r.attachment.size } : null }))
+        : [];
+
       const adminExtras =
         auth.role === 'admin'
           ? {
               loginLogs: loginLogs || [],
+              pendingRequests: Array.isArray(allRequests) ? allRequests : [],
               accounts: Object.entries(authConfig.users).map(([id, info]) => ({
                 userId: id,
                 role: info.role,
                 password: info.password
               }))
             }
-          : {};
+          : {
+              myRequests: userRequests
+            };
 
       const stored = await readJsonBlob(BLOB_PATH);
       if (!stored) {
@@ -167,12 +176,60 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
-    if (auth.role !== 'admin') {
-      return res.status(403).json({ error: 'Only Admin can manage access' });
-    }
     try {
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
       const action = body && body.action;
+
+      if (action === 'submitRequest') {
+        const reqData = body.request;
+        if (!reqData || !reqData.docType) {
+          return res.status(400).json({ error: 'Invalid document submission' });
+        }
+        const existing = (await readJsonBlob(PENDING_REQUESTS_PATH)) || [];
+        const list = Array.isArray(existing) ? existing : [];
+        const item = {
+          id: `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          status: 'pending',
+          submittedBy: auth.userId,
+          submittedAt: Date.now(),
+          docType: reqData.docType,
+          targetVehicleId: reqData.targetVehicleId || '',
+          newPlate: reqData.newPlate || '',
+          newVehicleType: reqData.newVehicleType || 'Borewell Rig Truck',
+          driverName: reqData.driverName || '',
+          driverPhone: reqData.driverPhone || '',
+          docNumber: reqData.docNumber || '',
+          insurer: reqData.insurer || '',
+          issueDate: reqData.issueDate || '',
+          expiryDate: reqData.expiryDate || '',
+          notes: reqData.notes || '',
+          attachment: reqData.attachment || null
+        };
+        const updated = [item, ...list].slice(0, 100);
+        await writeJsonBlob(PENDING_REQUESTS_PATH, updated);
+        return res.status(200).json({
+          ok: true,
+          request: { ...item, attachment: item.attachment ? { name: item.attachment.name, size: item.attachment.size } : null }
+        });
+      }
+
+      if (auth.role !== 'admin') {
+        return res.status(403).json({ error: 'Only Admin can manage access or approve requests' });
+      }
+
+      if (action === 'reviewRequest') {
+        const requestId = body.requestId;
+        const decision = body.decision === 'approved' ? 'approved' : 'rejected';
+        const existing = (await readJsonBlob(PENDING_REQUESTS_PATH)) || [];
+        const list = Array.isArray(existing) ? existing : [];
+        const updated = list.map((r) =>
+          r.id === requestId
+            ? { ...r, status: decision, reviewedBy: auth.userId, reviewedAt: Date.now(), attachment: null }
+            : r
+        );
+        await writeJsonBlob(PENDING_REQUESTS_PATH, updated);
+        return res.status(200).json({ ok: true, pendingRequests: updated });
+      }
 
       if (action === 'forceLogout') {
         const targetUserId = body.targetUserId || 'all';

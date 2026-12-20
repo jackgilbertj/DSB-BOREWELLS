@@ -219,6 +219,12 @@
               <span class="nav-count" id="nav-count-vehicle-sector">0</span>
             </button>
           </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="add-document">
+              <i data-lucide="file-plus-2"></i>
+              <span>Add Document</span>
+            </button>
+          </li>
         </ul>
 
         <div data-admin-only>
@@ -228,6 +234,7 @@
               <button type="button" class="nav-item" data-nav="admin-access">
                 <i data-lucide="shield-check"></i>
                 <span>Admin Access</span>
+                <span class="nav-alert-badge" id="nav-pending-requests-badge" hidden>0</span>
               </button>
             </li>
           </ul>
@@ -424,6 +431,134 @@
           </div>
         </section>
 
+        <!-- View 1b-2: Add Document (Submit to Admin for Approval) -->
+        <section id="view-add-document" class="page-view" aria-labelledby="add-doc-title" hidden>
+          <header class="page-header">
+            <div>
+              <h1 id="add-doc-title" class="page-title">Add Document</h1>
+              <p class="page-subtitle">Upload a vehicle document or driver licence and submit it to Admin for approval.</p>
+            </div>
+          </header>
+
+          <div class="admin-access-grid">
+            <article class="card">
+              <div class="card-header">
+                <div class="card-title-row">
+                  <span class="section-icon-badge" aria-hidden="true">
+                    <i data-lucide="file-plus-2"></i>
+                  </span>
+                  <div>
+                    <h2 class="card-title">Submit Document Details</h2>
+                    <p class="card-subtitle">Once Admin approves, it will be added to the live fleet.</p>
+                  </div>
+                </div>
+              </div>
+
+              <form id="user-submit-doc-form" class="agent-result-form" style="padding-top:16px;">
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="user-req-doctype">Document Type</label>
+                    <select id="user-req-doctype" class="form-control" required>
+                      <option value="insurance">Insurance Policy</option>
+                      <option value="rc">Registration Certificate (RC)</option>
+                      <option value="driver_licence">Driver Licence</option>
+                      <option value="puc">PUC Certificate</option>
+                      <option value="fitness">Fitness Certificate</option>
+                      <option value="road_tax">Road Tax</option>
+                      <option value="national_permit">National Permit</option>
+                      <option value="state_permit">State Permit</option>
+                      <option value="other">Other Document</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group" id="user-req-vehicle-group">
+                    <label for="user-req-vehicle">Select Vehicle</label>
+                    <select id="user-req-vehicle" class="form-control"></select>
+                  </div>
+
+                  <div class="form-group" id="user-req-new-plate-group" hidden>
+                    <label for="user-req-new-plate">New Vehicle Plate</label>
+                    <input type="text" id="user-req-new-plate" class="form-control" placeholder="e.g. KA-01-XX-1234">
+                  </div>
+
+                  <div class="form-group" id="user-req-new-vtype-group" hidden>
+                    <label for="user-req-new-vtype">Vehicle Type</label>
+                    <select id="user-req-new-vtype" class="form-control">
+                      <option value="Borewell Rig Truck">Borewell Rig Truck</option>
+                      <option value="Compressor Truck">Compressor Truck</option>
+                      <option value="Car">Car</option>
+                      <option value="Bike">Bike</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group" id="user-req-driver-name-group" hidden>
+                    <label for="user-req-driver-name">Driver Name</label>
+                    <input type="text" id="user-req-driver-name" class="form-control" placeholder="Driver full name">
+                  </div>
+
+                  <div class="form-group" id="user-req-driver-phone-group" hidden>
+                    <label for="user-req-driver-phone">Driver Phone</label>
+                    <input type="tel" id="user-req-driver-phone" class="form-control" placeholder="+91 98XXX XXXXX">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="user-req-number">Document / Policy / Licence No.</label>
+                    <input type="text" id="user-req-number" class="form-control" placeholder="Enter document number" required>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="user-req-insurer">Insurer / Authority / Name</label>
+                    <input type="text" id="user-req-insurer" class="form-control" placeholder="e.g. New India Assurance / RTO">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="user-req-issue">Issue / Start Date</label>
+                    <input type="date" id="user-req-issue" class="form-control">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="user-req-expiry">Expiry / Valid Upto Date</label>
+                    <input type="date" id="user-req-expiry" class="form-control">
+                  </div>
+
+                  <div class="form-group form-span-2">
+                    <label for="user-req-file">Upload Document (PDF or Photo)</label>
+                    <input type="file" id="user-req-file" class="form-control" accept="application/pdf,image/*">
+                    <span class="cell-sub" id="user-req-file-note">Optional: PDF or Photo (images are auto-compressed).</span>
+                  </div>
+
+                  <div class="form-group form-span-2">
+                    <label for="user-req-notes">Notes (Optional)</label>
+                    <input type="text" id="user-req-notes" class="form-control" placeholder="Any extra details for Admin">
+                  </div>
+                </div>
+
+                <div class="agent-actions-row">
+                  <button type="submit" class="btn btn-primary" id="user-req-submit-btn">
+                    <i data-lucide="send"></i>
+                    <span>Submit to Admin</span>
+                  </button>
+                </div>
+              </form>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div class="card-title-row">
+                  <span class="section-icon-badge" aria-hidden="true">
+                    <i data-lucide="clock"></i>
+                  </span>
+                  <div>
+                    <h2 class="card-title">My Submitted Documents</h2>
+                    <p class="card-subtitle">Track Admin approval status for your uploads.</p>
+                  </div>
+                </div>
+              </div>
+              <div id="user-my-requests-container"></div>
+            </article>
+          </div>
+        </section>
+
         <!-- View 1c: Admin Access (Admin Only) -->
         <section id="view-admin-access" class="page-view" aria-labelledby="admin-access-title" hidden>
           <header class="page-header">
@@ -589,6 +724,23 @@
               </button>
             </form>
             <div id="admin-login-creds-container"></div>
+          </article>
+
+          <!-- Card 4: Pending User Document Approvals -->
+          <article class="card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <span class="section-icon-badge" aria-hidden="true">
+                  <i data-lucide="inbox"></i>
+                </span>
+                <div>
+                  <h2 class="card-title">Pending Document Approvals</h2>
+                  <p class="card-subtitle">Review documents submitted by Users and click Approve to add them to the live fleet.</p>
+                </div>
+              </div>
+              <span class="count-pill count-pill-yellow" id="admin-pending-count">0 Pending</span>
+            </div>
+            <div id="admin-pending-requests-container"></div>
           </article>
         </section>
 
