@@ -4822,9 +4822,19 @@
         toggleAgentFormFields();
 
         const attachNote = pendingAttachment
-          ? 'File ready to attach.'
-          : 'File is over 300 KB so details will be saved without embedding the raw file.';
-        statusBox.innerHTML = `<strong>Analysis Complete:</strong> Detected <strong>${escapeHtml(analysis.docType.replace('_', ' ').toUpperCase())}</strong>${analysis.matchedTruck ? ` for <strong>${escapeHtml(analysis.matchedTruck.plate)}</strong>` : ''}. ${attachNote}`;
+          ? 'File attached.'
+          : 'File over 300 KB (details saved without raw file).';
+        const canAutoSave =
+          analysis.docType !== 'other' &&
+          analysis.docType !== 'driver_licence' &&
+          (Boolean(analysis.matchedTruck) || Boolean(analysis.detectedPlate));
+
+        if (canAutoSave) {
+          const savedTarget = applyAgentChanges(true);
+          statusBox.innerHTML = `<strong>Auto-Analyzed &amp; Saved Live:</strong> Added <strong>${escapeHtml(analysis.docType.replace('_', ' ').toUpperCase())}</strong> to <strong>${escapeHtml(savedTarget)}</strong>. ${attachNote}`;
+        } else {
+          statusBox.innerHTML = `<strong>Analysis Complete:</strong> Detected <strong>${escapeHtml(analysis.docType.replace('_', ' ').toUpperCase())}</strong>. Please confirm target and click Save. ${attachNote}`;
+        }
         resultForm.hidden = false;
         refreshIcons();
       } catch (err) {
@@ -4873,9 +4883,8 @@
       resultForm.reset();
     });
 
-    resultForm?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      if (!isAdmin()) return;
+    function applyAgentChanges(isAuto = false) {
+      if (!isAdmin()) return '';
 
       const docType = $('#agent-doc-type').value;
       const docNumber = $('#agent-doc-number').value.trim();
@@ -4901,11 +4910,13 @@
         });
         saveData();
         showToast(`Added driver "${driverName}" with licence to live server.`);
-        resultForm.hidden = true;
-        statusBox.hidden = true;
-        pendingAttachment = null;
+        if (!isAuto) {
+          resultForm.hidden = true;
+          statusBox.hidden = true;
+          pendingAttachment = null;
+        }
         renderCurrentView();
-        return;
+        return driverName;
       }
 
       const targetVal = $('#agent-target-vehicle').value;
@@ -4915,7 +4926,7 @@
         const newPlate = ($('#agent-new-plate').value || '').trim().toUpperCase();
         if (!newPlate) {
           showToast('Please enter a vehicle plate number.', 'warning');
-          return;
+          return '';
         }
         const newType = $('#agent-new-vehicle-type').value || 'Borewell Rig Truck';
         truck = {
@@ -4937,6 +4948,8 @@
           documents: []
         };
         state.data.trucks.unshift(truck);
+        populateAgentVehicleSelect(truck.id);
+        toggleAgentFormFields();
       }
 
       const typeLabels = {
@@ -4982,11 +4995,19 @@
       }
 
       saveData();
-      showToast(`Saved ${label} to ${truck.plate} and synced live!`);
-      resultForm.hidden = true;
-      statusBox.hidden = true;
-      pendingAttachment = null;
+      showToast(`${isAuto ? 'Auto-saved' : 'Saved'} ${label} to ${truck.plate} and synced live!`);
+      if (!isAuto) {
+        resultForm.hidden = true;
+        statusBox.hidden = true;
+        pendingAttachment = null;
+      }
       renderCurrentView();
+      return truck.plate;
+    }
+
+    resultForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      applyAgentChanges(false);
     });
 
     refreshLogsBtn?.addEventListener('click', () => {
