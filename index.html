@@ -839,15 +839,10 @@
               <div class="form-group">
                 <label for="truck-type">Vehicle Type</label>
                 <select id="truck-type" class="form-control">
-                  <option value="Truck">Truck</option>
                   <option value="Borewell Rig Truck">Borewell Rig Truck</option>
                   <option value="Compressor Truck">Compressor Truck</option>
-                  <option value="Support Lorry">Support Lorry</option>
-                  <option value="Water Tanker">Water Tanker</option>
-                  <option value="Pickup / Utility">Pickup / Utility</option>
                   <option value="Car">Car</option>
-                  <option value="Two-Wheeler">Two-Wheeler</option>
-                  <option value="Other">Other</option>
+                  <option value="Bike">Bike</option>
                 </select>
               </div>
               <div class="form-group form-span-2">
@@ -1102,10 +1097,17 @@
       </header>
       <div class="modal-body">
         <div class="move-category-list" id="move-category-options">
-          <button type="button" class="move-category-option" data-move-cat="Truck">
+          <button type="button" class="move-category-option" data-move-cat="Borewell Rig Truck">
             <span class="kpi-icon kpi-icon-blue"><i data-lucide="truck"></i></span>
             <span class="move-category-text">
-              <strong>Truck</strong>
+              <strong>Borewell Rig Truck</strong>
+              <span>Move to Trucks section</span>
+            </span>
+          </button>
+          <button type="button" class="move-category-option" data-move-cat="Compressor Truck">
+            <span class="kpi-icon kpi-icon-blue"><i data-lucide="truck"></i></span>
+            <span class="move-category-text">
+              <strong>Compressor Truck</strong>
               <span>Move to Trucks section</span>
             </span>
           </button>
@@ -1116,10 +1118,10 @@
               <span>Move to Cars section</span>
             </span>
           </button>
-          <button type="button" class="move-category-option" data-move-cat="Two-Wheeler">
+          <button type="button" class="move-category-option" data-move-cat="Bike">
             <span class="kpi-icon kpi-icon-amber"><i data-lucide="bike"></i></span>
             <span class="move-category-text">
-              <strong>Two-Wheeler / Bike</strong>
+              <strong>Bike</strong>
               <span>Move to Bikes section</span>
             </span>
           </button>
