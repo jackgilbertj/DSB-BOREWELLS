@@ -1,0 +1,3614 @@
+/* =====================================================================
+   DSB BOREWELLS — Vehicle & Driver Management System
+   Pure Vanilla JS · LocalStorage Persistence · Dynamic Expiry Engine
+   ===================================================================== */
+
+(() => {
+  'use strict';
+
+  /* -------------------------------------------------------------------
+     CONSTANTS & CONFIG
+     ------------------------------------------------------------------- */
+  const STORAGE_KEYS = {
+    DATA: 'dsb_borewells_data_v1',
+    AUTH: 'dsb_borewells_auth_v1',
+    THEME: 'dsb_borewells_theme_v1'
+  };
+
+  const DEMO_CREDENTIALS = {
+    userId: 'DSB',
+    password: 'DSB@123'
+  };
+
+  const MAX_ATTACHMENT_BYTES = 300 * 1024; // 300 KB per file for LocalStorage safety
+
+  const STANDARD_DOC_TYPES = [
+    { key: 'insurance', label: 'Insurance', category: 'Insurance' },
+    { key: 'puc', label: 'PUC Certificate', category: 'PUC Certificate' },
+    { key: 'fitness', label: 'Fitness Certificate', category: 'Fitness Certificate' },
+    { key: 'road_tax', label: 'Road Tax', category: 'Road Tax' },
+    { key: 'national_permit', label: 'National Permit', category: 'National Permit' },
+    { key: 'state_permit', label: 'State Permit', category: 'State Permit' }
+  ];
+
+  const STATUS_META = {
+    expired: { label: 'Expired', className: 'status-expired', rank: 0 },
+    urgent: { label: 'Urgent', className: 'status-urgent', rank: 1 },
+    warning: { label: 'Expiring Soon', className: 'status-warning', rank: 2 },
+    valid: { label: 'Valid', className: 'status-valid', rank: 3 },
+    missing: { label: 'Not Provided', className: 'status-missing', rank: 4 }
+  };
+
+  /* -------------------------------------------------------------------
+     APPLICATION STATE
+     ------------------------------------------------------------------- */
+  let state = {
+    data: {
+      companyName: 'DSB BOREWELLS',
+      trucks: [],
+      drivers: []
+    },
+    currentView: 'dashboard',
+    selectedTruckId: null,
+    selectedDriverId: null,
+    truckViewMode: 'table', // 'table' | 'cards'
+    activeTruckModalTab: 'info',
+    tempTruckDocs: [],
+    tempQuickDocs: [],
+    filters: {
+      trucksSearch: '',
+      trucksStatus: 'all',
+      trucksSort: 'ins-asc',
+      driversSearch: '',
+      driversStatus: 'all',
+      driversAssigned: 'all',
+      driversSort: 'lic-asc',
+      docsSearch: '',
+      docsTruck: 'all',
+      docsDriver: 'all',
+      docsType: 'all',
+      docsStatus: 'all',
+      docsSort: 'expiry-asc'
+    },
+    confirmCallback: null
+  };
+
+  /* -------------------------------------------------------------------
+     DOM HELPERS & UTILITIES
+     ------------------------------------------------------------------- */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  function uid(prefix = 'id') {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function refreshIcons() {
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
+  }
+
+  function getTodayLocal() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  function parseISODateLocal(isoStr) {
+    if (!isoStr || typeof isoStr !== 'string') return null;
+    const match = isoStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const d = new Date(year, month, day);
+    if (Number.isNaN(d.getTime()) || d.getFullYear() !== year || d.getMonth() !== month || d.getDate() !== day) {
+      return null;
+    }
+    return d;
+  }
+
+  function toISODateLocal(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function offsetDateISO(daysFromToday) {
+    const d = getTodayLocal();
+    d.setDate(d.getDate() + daysFromToday);
+    return toISODateLocal(d);
+  }
+
+  function formatDisplayDate(isoStr) {
+    const d = parseISODateLocal(isoStr);
+    if (!d) return '—';
+    return d.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  }
+
+  function formatTodayHeader() {
+    return getTodayLocal().toLocaleDateString('en-GB', {
+      weekday: 'short',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  }
+
+  /**
+   * Core Dynamic Expiry Calculation Engine
+   * Green: >30 days | Yellow: 8-30 days | Orange: 1-7 days | Red: <=0 days | Grey: not provided
+   */
+  function getExpiryInfo(expiryDateStr) {
+    const exp = parseISODateLocal(expiryDateStr);
+    if (!exp) {
+      return {
+        status: 'missing',
+        daysLeft: null,
+        daysText: 'No date',
+        badgeText: 'Not Provided',
+        className: STATUS_META.missing.className,
+        rank: STATUS_META.missing.rank
+      };
+    }
+
+    const today = getTodayLocal();
+    const diffMs = exp.getTime() - today.getTime();
+    const daysLeft = Math.round(diffMs / 86400000);
+
+    if (daysLeft <= 0) {
+      const absDays = Math.abs(daysLeft);
+      const daysText = absDays === 0 ? 'Expires today' : `${absDays} ${absDays === 1 ? 'day' : 'days'} overdue`;
+      return {
+        status: 'expired',
+        daysLeft,
+        daysText,
+        badgeText: absDays === 0 ? 'Expired Today' : `Expired (${absDays}d ago)`,
+        className: STATUS_META.expired.className,
+        rank: STATUS_META.expired.rank
+      };
+    }
+
+    const dayWord = daysLeft === 1 ? 'Day' : 'Days';
+    const daysText = `${daysLeft} ${dayWord} Left`;
+
+    if (daysLeft <= 7) {
+      return {
+        status: 'urgent',
+        daysLeft,
+        daysText,
+        badgeText: `${daysLeft} ${dayWord} Left`,
+        className: STATUS_META.urgent.className,
+        rank: STATUS_META.urgent.rank
+      };
+    }
+
+    if (daysLeft <= 30) {
+      return {
+        status: 'warning',
+        daysLeft,
+        daysText,
+        badgeText: `${daysLeft} ${dayWord} Left`,
+        className: STATUS_META.warning.className,
+        rank: STATUS_META.warning.rank
+      };
+    }
+
+    return {
+      status: 'valid',
+      daysLeft,
+      daysText,
+      badgeText: `${daysLeft} ${dayWord} Left`,
+      className: STATUS_META.valid.className,
+      rank: STATUS_META.valid.rank
+    };
+  }
+
+  function renderStatusBadge(expiryInfo, customLabel = null) {
+    const label = customLabel || expiryInfo.badgeText;
+    return `<span class="status-badge ${expiryInfo.className}"><span class="status-dot" aria-hidden="true"></span>${escapeHtml(label)}</span>`;
+  }
+
+  function getInitials(name) {
+    if (!name) return 'DR';
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function formatFileSize(bytes) {
+    if (!bytes) return '0 KB';
+    if (bytes < 1024) return `${bytes} B`;
+    return `${Math.round(bytes / 1024)} KB`;
+  }
+
+  function safeTelHref(phone) {
+    return (phone || '').replace(/[^\d+]/g, '');
+  }
+
+  function clone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  /* -------------------------------------------------------------------
+     SAMPLE DEMO DATA (Relative to Today's Date)
+     ------------------------------------------------------------------- */
+  function createStandardDocs(overrides = {}) {
+    return STANDARD_DOC_TYPES.map((def) => {
+      const ov = overrides[def.key] || {};
+      return {
+        id: uid('doc'),
+        typeKey: def.key,
+        category: def.category,
+        name: ov.name || def.label,
+        number: ov.number || '',
+        issueDate: ov.issueDate || '',
+        expiryDate: ov.expiryDate || '',
+        attachment: ov.attachment || null,
+        isCustom: false
+      };
+    });
+  }
+
+  function buildSampleData() {
+    const trucks = [
+      {
+        id: 'trk_alpha',
+        plate: 'KA-01-MB-4821',
+        name: 'DSB Rig Alpha',
+        model: 'Ashok Leyland 3520 HG',
+        type: 'Borewell Rig Truck',
+        notes: 'High-depth rotary rig (1,500 ft capacity). Primary unit for Bengaluru Rural & Tumakuru sites.',
+        createdAt: offsetDateISO(-180),
+        insurance: {
+          company: 'New India Assurance',
+          agentName: 'Rajesh Kulkarni',
+          agentContact: '+91 98450 22190',
+          policyNumber: 'NIA/2026/CV/88412',
+          startDate: offsetDateISO(-355),
+          expiryDate: offsetDateISO(10) // Yellow: 10 Days Left (matches example)
+        },
+        documents: [
+          ...createStandardDocs({
+            insurance: {
+              number: 'NIA/2026/CV/88412',
+              issueDate: offsetDateISO(-355),
+              expiryDate: offsetDateISO(10)
+            },
+            puc: {
+              number: 'PUC-KA01-99104',
+              issueDate: offsetDateISO(-150),
+              expiryDate: offsetDateISO(30)
+            },
+            fitness: {
+              number: 'FC-KA01-2025-4412',
+              issueDate: offsetDateISO(-300),
+              expiryDate: offsetDateISO(65)
+            },
+            road_tax: {
+              number: 'RT-KA01-Q4-2026',
+              issueDate: offsetDateISO(-85),
+              expiryDate: offsetDateISO(5) // Orange: urgent
+            },
+            national_permit: {
+              number: 'NP-KA-2024-77812',
+              issueDate: offsetDateISO(-210),
+              expiryDate: offsetDateISO(155)
+            },
+            state_permit: {
+              number: 'SP-KA-2025-33219',
+              issueDate: offsetDateISO(-120),
+              expiryDate: offsetDateISO(245)
+            }
+          }),
+          {
+            id: uid('doc'),
+            typeKey: 'other',
+            category: 'Other Document',
+            name: 'Hydro-Testing Compressor Certificate',
+            number: 'HTC-BLR-2026-09',
+            issueDate: offsetDateISO(-190),
+            expiryDate: offsetDateISO(175),
+            attachment: null,
+            isCustom: true
+          }
+        ]
+      },
+      {
+        id: 'trk_bravo',
+        plate: 'TN-28-BT-7710',
+        name: 'DSB Compressor Bravo',
+        model: 'Tata Prima 2830.K',
+        type: 'Compressor Truck',
+        notes: 'Equipped with 1,200 CFM Atlas Copco compressor unit. Regular filter service every 300 hrs.',
+        createdAt: offsetDateISO(-140),
+        insurance: {
+          company: 'HDFC ERGO General',
+          agentName: 'Senthil Murugan',
+          agentContact: '+91 94431 66702',
+          policyNumber: 'HE/CV/2026/554019',
+          startDate: offsetDateISO(-220),
+          expiryDate: offsetDateISO(145) // Green
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: 'HE/CV/2026/554019',
+            issueDate: offsetDateISO(-220),
+            expiryDate: offsetDateISO(145)
+          },
+          puc: {
+            number: 'PUC-TN28-44210',
+            issueDate: offsetDateISO(-186),
+            expiryDate: offsetDateISO(-6) // Red: expired
+          },
+          fitness: {
+            number: 'FC-TN28-2025-1102',
+            issueDate: offsetDateISO(-345),
+            expiryDate: offsetDateISO(20) // Yellow
+          },
+          road_tax: {
+            number: 'RT-TN28-2026-H2',
+            issueDate: offsetDateISO(-60),
+            expiryDate: offsetDateISO(120)
+          },
+          national_permit: {
+            number: 'NP-TN-2025-99402',
+            issueDate: offsetDateISO(-150),
+            expiryDate: offsetDateISO(215)
+          },
+          state_permit: {
+            number: 'SP-TN-2025-61029',
+            issueDate: offsetDateISO(-140),
+            expiryDate: offsetDateISO(225)
+          }
+        })
+      },
+      {
+        id: 'trk_charlie',
+        plate: 'AP-09-TR-3194',
+        name: 'DSB Support Charlie',
+        model: 'Eicher Pro 2114XP',
+        type: 'Support Lorry',
+        notes: 'Carries PVC casing pipes, drill bits, and diesel drums to active drilling sites.',
+        createdAt: offsetDateISO(-95),
+        insurance: {
+          company: 'ICICI Lombard',
+          agentName: 'Prakash Reddy',
+          agentContact: '+91 90004 18823',
+          policyNumber: 'ICICI/TRK/2025/9012',
+          startDate: offsetDateISO(-377),
+          expiryDate: offsetDateISO(-12) // Red: expired
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: 'ICICI/TRK/2025/9012',
+            issueDate: offsetDateISO(-377),
+            expiryDate: offsetDateISO(-12)
+          },
+          puc: {
+            number: 'PUC-AP09-21902',
+            issueDate: offsetDateISO(-90),
+            expiryDate: offsetDateISO(90)
+          },
+          fitness: {
+            number: 'FC-AP09-2025-8834',
+            issueDate: offsetDateISO(-361),
+            expiryDate: offsetDateISO(4) // Orange: urgent
+          },
+          road_tax: {
+            number: 'RT-AP09-2026-Q4',
+            issueDate: offsetDateISO(-40),
+            expiryDate: offsetDateISO(52)
+          },
+          national_permit: {
+            number: '',
+            issueDate: '',
+            expiryDate: '' // Grey: not provided
+          },
+          state_permit: {
+            number: 'SP-AP-2026-14820',
+            issueDate: offsetDateISO(-60),
+            expiryDate: offsetDateISO(305)
+          }
+        })
+      },
+      {
+        id: 'trk_delta',
+        plate: 'KA-05-HG-9023',
+        name: 'DSB Heavy Rig Delta',
+        model: 'BharatBenz 2823C',
+        type: 'Borewell Rig Truck',
+        notes: 'Newer heavy-duty rig deployed for commercial agricultural & industrial borewells.',
+        createdAt: offsetDateISO(-35),
+        insurance: {
+          company: 'Bajaj Allianz',
+          agentName: 'Meenakshi Rao',
+          agentContact: '+91 98860 33145',
+          policyNumber: 'BA/FLEET/2026/31088',
+          startDate: offsetDateISO(-100),
+          expiryDate: offsetDateISO(265) // Green
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: 'BA/FLEET/2026/31088',
+            issueDate: offsetDateISO(-100),
+            expiryDate: offsetDateISO(265)
+          },
+          puc: {
+            number: 'PUC-KA05-77410',
+            issueDate: offsetDateISO(-45),
+            expiryDate: offsetDateISO(135)
+          },
+          fitness: {
+            number: 'FC-KA05-2026-5012',
+            issueDate: offsetDateISO(-80),
+            expiryDate: offsetDateISO(285)
+          },
+          road_tax: {
+            number: 'RT-KA05-2026-ANN',
+            issueDate: offsetDateISO(-80),
+            expiryDate: offsetDateISO(285)
+          },
+          national_permit: {
+            number: 'NP-KA-2026-66201',
+            issueDate: offsetDateISO(-75),
+            expiryDate: offsetDateISO(290)
+          },
+          state_permit: {
+            number: 'SP-KA-2026-44109',
+            issueDate: offsetDateISO(-75),
+            expiryDate: offsetDateISO(290)
+          }
+        })
+      },
+      {
+        id: 'trk_echo',
+        plate: 'TN-34-CX-5508',
+        name: 'DSB Utility Echo',
+        model: 'Mahindra Bolero Pik-Up',
+        type: 'Pickup / Utility',
+        notes: 'Site survey, spare parts transport, and supervisor vehicle.',
+        createdAt: offsetDateISO(-12),
+        insurance: {
+          company: 'Oriental Insurance',
+          agentName: 'Karthik Subramanian',
+          agentContact: '+91 97890 55412',
+          policyNumber: 'OIC/2026/PU/19244',
+          startDate: offsetDateISO(-362),
+          expiryDate: offsetDateISO(3) // Orange: urgent
+        },
+        documents: createStandardDocs({
+          insurance: {
+            number: 'OIC/2026/PU/19244',
+            issueDate: offsetDateISO(-362),
+            expiryDate: offsetDateISO(3)
+          },
+          puc: {
+            number: 'PUC-TN34-18845',
+            issueDate: offsetDateISO(-160),
+            expiryDate: offsetDateISO(20) // Yellow
+          },
+          fitness: {
+            number: 'FC-TN34-2025-9910',
+            issueDate: offsetDateISO(-240),
+            expiryDate: offsetDateISO(125)
+          },
+          road_tax: {
+            number: 'RT-TN34-LTT',
+            issueDate: offsetDateISO(-240),
+            expiryDate: offsetDateISO(490)
+          },
+          national_permit: {
+            number: '',
+            issueDate: '',
+            expiryDate: ''
+          },
+          state_permit: {
+            number: 'SP-TN-2026-08811',
+            issueDate: offsetDateISO(-30),
+            expiryDate: offsetDateISO(335)
+          }
+        })
+      }
+    ];
+
+    const drivers = [
+      {
+        id: 'drv_1',
+        name: 'Suresh Gowda',
+        phone: '+91 99001 44521',
+        address: 'Nelamangala, Bengaluru Rural, Karnataka',
+        licenceNumber: 'KA01 20160045123',
+        licenceType: 'HMV / Transport',
+        licenceIssueDate: offsetDateISO(-1450),
+        licenceExpiryDate: offsetDateISO(210), // Green
+        assignedTruckId: 'trk_alpha',
+        emergencyContact: 'Ramesh Gowda (+91 99001 44599)',
+        notes: 'Senior rig operator — 11 years experience with rotary & DTH rigs.',
+        createdAt: offsetDateISO(-170)
+      },
+      {
+        id: 'drv_2',
+        name: 'Murugesan K.',
+        phone: '+91 94420 77814',
+        address: 'Namakkal, Tamil Nadu',
+        licenceNumber: 'TN28 20140088210',
+        licenceType: 'HGV (Heavy Goods)',
+        licenceIssueDate: offsetDateISO(-1810),
+        licenceExpiryDate: offsetDateISO(16), // Yellow: expiring soon
+        assignedTruckId: 'trk_bravo',
+        emergencyContact: 'Lakshmi M. (+91 94420 77815)',
+        notes: 'Specializes in long-haul compressor truck moves.',
+        createdAt: offsetDateISO(-130)
+      },
+      {
+        id: 'drv_3',
+        name: 'Venkatesh Naik',
+        phone: '+91 90105 33902',
+        address: 'Chittoor, Andhra Pradesh',
+        licenceNumber: 'AP09 20170011294',
+        licenceType: 'Commercial Rig',
+        licenceIssueDate: offsetDateISO(-1830),
+        licenceExpiryDate: offsetDateISO(-4), // Red: expired
+        assignedTruckId: 'trk_charlie',
+        emergencyContact: 'Padma Naik (+91 90105 33910)',
+        notes: 'Licence renewal appointment pending at RTO.',
+        createdAt: offsetDateISO(-90)
+      },
+      {
+        id: 'drv_4',
+        name: 'Mahesh Kumar R.',
+        phone: '+91 98442 19034',
+        address: 'Tumakuru, Karnataka',
+        licenceNumber: 'KA06 20190077401',
+        licenceType: 'HMV / Transport',
+        licenceIssueDate: offsetDateISO(-900),
+        licenceExpiryDate: offsetDateISO(540), // Green
+        assignedTruckId: 'trk_delta',
+        emergencyContact: 'Anitha M. (+91 98442 19035)',
+        notes: 'Assigned to DSB Heavy Rig Delta. Holds first-aid certificate.',
+        createdAt: offsetDateISO(-30)
+      },
+      {
+        id: 'drv_5',
+        name: 'Arjun Patel',
+        phone: '+91 96118 22048',
+        address: 'Hosur, Tamil Nadu',
+        licenceNumber: 'TN24 20200033491',
+        licenceType: 'LMV / Commercial',
+        licenceIssueDate: offsetDateISO(-620),
+        licenceExpiryDate: offsetDateISO(6), // Orange: urgent
+        assignedTruckId: '',
+        emergencyContact: 'Kiran Patel (+91 96118 22049)',
+        notes: 'Reserve driver available for utility & relief shifts.',
+        createdAt: offsetDateISO(-10)
+      }
+    ];
+
+    return {
+      companyName: 'DSB BOREWELLS',
+      trucks,
+      drivers
+    };
+  }
+
+  /* -------------------------------------------------------------------
+     STORAGE: LOAD & SAVE
+     ------------------------------------------------------------------- */
+  function loadTheme() {
+    const saved = localStorage.getItem(STORAGE_KEYS.THEME);
+    const theme = saved === 'dark' ? 'dark' : 'light';
+    applyTheme(theme, false);
+  }
+
+  function applyTheme(theme, persist = true) {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (persist) {
+      localStorage.setItem(STORAGE_KEYS.THEME, theme);
+    }
+    const icon = $('#theme-toggle-icon');
+    if (icon) {
+      icon.setAttribute('data-lucide', theme === 'dark' ? 'sun' : 'moon');
+    }
+    $$('[data-theme-set]').forEach((btn) => {
+      const isMatch = btn.getAttribute('data-theme-set') === theme;
+      btn.classList.toggle('is-active', isMatch);
+      btn.setAttribute('aria-pressed', String(isMatch));
+    });
+    refreshIcons();
+  }
+
+  function loadData() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.DATA);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.trucks) && Array.isArray(parsed.drivers)) {
+          state.data = {
+            companyName: parsed.companyName || 'DSB BOREWELLS',
+            trucks: parsed.trucks,
+            drivers: parsed.drivers
+          };
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn('Could not read saved data from LocalStorage:', err);
+    }
+    // First-time load: seed demo data
+    state.data = buildSampleData();
+    saveData(false);
+  }
+
+  function saveData(notifyOnQuota = true) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.DATA, JSON.stringify(state.data));
+      return true;
+    } catch (err) {
+      console.error('LocalStorage save failed:', err);
+      if (notifyOnQuota) {
+        showToast('Storage limit reached. Try removing large document attachments.', 'error');
+      }
+      return false;
+    }
+  }
+
+  function isAuthenticated() {
+    return (
+      localStorage.getItem(STORAGE_KEYS.AUTH) === 'true' ||
+      sessionStorage.getItem(STORAGE_KEYS.AUTH) === 'true'
+    );
+  }
+
+  function setAuthenticated(remember) {
+    localStorage.removeItem(STORAGE_KEYS.AUTH);
+    sessionStorage.removeItem(STORAGE_KEYS.AUTH);
+    if (remember) {
+      localStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+    } else {
+      sessionStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+    }
+  }
+
+  function clearAuth() {
+    localStorage.removeItem(STORAGE_KEYS.AUTH);
+    sessionStorage.removeItem(STORAGE_KEYS.AUTH);
+  }
+
+  /* -------------------------------------------------------------------
+     BRANDING SYNC
+     ------------------------------------------------------------------- */
+  function syncBranding() {
+    const name = (state.data.companyName || 'DSB BOREWELLS').trim();
+    $$('[data-brand-name]').forEach((el) => {
+      el.textContent = name;
+    });
+    const input = $('#settings-company-name');
+    if (input) input.value = name;
+    document.title = `${name} — Vehicle & Driver Management System`;
+  }
+
+  /* -------------------------------------------------------------------
+     TOAST NOTIFICATIONS
+     ------------------------------------------------------------------- */
+  function showToast(message, type = 'success') {
+    const container = $('#toast-container');
+    if (!container) return;
+
+    const iconMap = {
+      success: 'check-circle-2',
+      error: 'alert-circle',
+      warning: 'alert-triangle',
+      info: 'info'
+    };
+
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.setAttribute('role', 'status');
+    toast.innerHTML = `<i data-lucide="${iconMap[type] || 'info'}"></i><span>${escapeHtml(message)}</span>`;
+    container.appendChild(toast);
+    refreshIcons();
+
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(8px)';
+      toast.style.transition = 'opacity 180ms ease, transform 180ms ease';
+      setTimeout(() => toast.remove(), 200);
+    }, 3200);
+  }
+
+  /* -------------------------------------------------------------------
+     MODAL MANAGEMENT
+     ------------------------------------------------------------------- */
+  let lastFocusedElement = null;
+
+  function openModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (!modal) return;
+    lastFocusedElement = document.activeElement;
+    modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    refreshIcons();
+    const firstInput = modal.querySelector('input:not([type="hidden"]), select, textarea, button:not([data-close-modal])');
+    if (firstInput) setTimeout(() => firstInput.focus(), 30);
+  }
+
+  function closeModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (!modal) return;
+    modal.hidden = true;
+    const anyOpen = $$('.modal-overlay').some((m) => !m.hidden);
+    if (!anyOpen) {
+      document.body.style.overflow = '';
+    }
+    if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+      lastFocusedElement.focus();
+      lastFocusedElement = null;
+    }
+  }
+
+  function openConfirm({ title, message, confirmText = 'Delete', isDanger = true, onConfirm }) {
+    $('#confirm-title').textContent = title;
+    $('#confirm-message').textContent = message;
+    const okBtn = $('#confirm-ok-btn');
+    okBtn.textContent = confirmText;
+    okBtn.className = isDanger ? 'btn btn-danger' : 'btn btn-primary';
+    const iconWrap = $('#confirm-icon-wrap');
+    iconWrap.className = isDanger ? 'confirm-icon-wrap' : 'confirm-icon-wrap is-info';
+    $('#confirm-icon').setAttribute('data-lucide', isDanger ? 'alert-triangle' : 'info');
+    state.confirmCallback = onConfirm;
+    openModal('confirm-modal');
+  }
+
+  /* -------------------------------------------------------------------
+     UNIFIED DATA AGGREGATORS
+     ------------------------------------------------------------------- */
+  function getTruckById(id) {
+    return state.data.trucks.find((t) => t.id === id) || null;
+  }
+
+  function getDriverById(id) {
+    return state.data.drivers.find((d) => d.id === id) || null;
+  }
+
+  function getTruckInsuranceDoc(truck) {
+    if (!truck) return null;
+    return (truck.documents || []).find((d) => d.typeKey === 'insurance') || null;
+  }
+
+  function syncInsuranceBetweenFieldsAndDocs(truck) {
+    if (!truck.documents) truck.documents = createStandardDocs();
+    let insDoc = truck.documents.find((d) => d.typeKey === 'insurance');
+    if (!insDoc) {
+      insDoc = {
+        id: uid('doc'),
+        typeKey: 'insurance',
+        category: 'Insurance',
+        name: 'Insurance',
+        number: '',
+        issueDate: '',
+        expiryDate: '',
+        attachment: null,
+        isCustom: false
+      };
+      truck.documents.unshift(insDoc);
+    }
+    insDoc.number = truck.insurance?.policyNumber || insDoc.number || '';
+    insDoc.issueDate = truck.insurance?.startDate || insDoc.issueDate || '';
+    insDoc.expiryDate = truck.insurance?.expiryDate || '';
+  }
+
+  function getTruckWorstStatus(truck) {
+    const docs = truck.documents || [];
+    if (!docs.length) return getExpiryInfo(truck.insurance?.expiryDate);
+    let worst = getExpiryInfo(truck.insurance?.expiryDate);
+    docs.forEach((doc) => {
+      const info = getExpiryInfo(doc.expiryDate);
+      if (info.rank < worst.rank) {
+        worst = info;
+      }
+    });
+    return worst;
+  }
+
+  function getAllUnifiedDocuments() {
+    const items = [];
+
+    state.data.trucks.forEach((truck) => {
+      const docs = truck.documents || [];
+      docs.forEach((doc) => {
+        const expiry = getExpiryInfo(doc.expiryDate);
+        items.push({
+          uid: `trk:${truck.id}:${doc.id}`,
+          docId: doc.id,
+          ownerType: 'truck',
+          ownerId: truck.id,
+          ownerLabel: truck.plate,
+          ownerSub: truck.name,
+          category: doc.category || (doc.isCustom ? 'Other Document' : doc.name),
+          name: doc.name,
+          number: doc.number || '',
+          issueDate: doc.issueDate || '',
+          expiryDate: doc.expiryDate || '',
+          attachment: doc.attachment || null,
+          expiry
+        });
+      });
+    });
+
+    state.data.drivers.forEach((driver) => {
+      const expiry = getExpiryInfo(driver.licenceExpiryDate);
+      items.push({
+        uid: `drv:${driver.id}:licence`,
+        docId: 'licence',
+        ownerType: 'driver',
+        ownerId: driver.id,
+        ownerLabel: driver.name,
+        ownerSub: driver.phone || 'Driver',
+        category: 'Driving Licence',
+        name: `Driving Licence — ${(driver.licenceType || 'Commercial').replace(/\s*\([^)]*\)/g, '')}`,
+        number: driver.licenceNumber || '',
+        issueDate: driver.licenceIssueDate || '',
+        expiryDate: driver.licenceExpiryDate || '',
+        attachment: null,
+        expiry
+      });
+    });
+
+    return items;
+  }
+
+  function computeSummaryStats() {
+    const allDocs = getAllUnifiedDocuments();
+    const totalTrucks = state.data.trucks.length;
+    const totalDrivers = state.data.drivers.length;
+
+    let activeInsurance = 0;
+    state.data.trucks.forEach((t) => {
+      const info = getExpiryInfo(t.insurance?.expiryDate);
+      if (info.daysLeft !== null && info.daysLeft > 0) {
+        activeInsurance += 1;
+      }
+    });
+
+    const expiredDocs = allDocs.filter((d) => d.expiry.status === 'expired');
+    const urgentDocs = allDocs.filter((d) => d.expiry.status === 'urgent');
+    const warningDocs = allDocs.filter((d) => d.expiry.status === 'warning');
+    const validDocs = allDocs.filter((d) => d.expiry.status === 'valid');
+    const missingDocs = allDocs.filter((d) => d.expiry.status === 'missing');
+
+    return {
+      totalTrucks,
+      totalDrivers,
+      activeInsurance,
+      expiringSoonCount: urgentDocs.length + warningDocs.length,
+      expiredCount: expiredDocs.length,
+      allDocs,
+      expiredDocs,
+      urgentDocs,
+      warningDocs,
+      validDocs,
+      missingDocs
+    };
+  }
+
+  /* -------------------------------------------------------------------
+     NAVIGATION & VIEW SWITCHING
+     ------------------------------------------------------------------- */
+  function navigateTo(view, options = {}) {
+    state.currentView = view;
+
+    if (options.truckId !== undefined) state.selectedTruckId = options.truckId;
+    if (options.driverId !== undefined) state.selectedDriverId = options.driverId;
+
+    if (options.trucksStatus) state.filters.trucksStatus = options.trucksStatus;
+    if (options.driversStatus) state.filters.driversStatus = options.driversStatus;
+    if (options.docsStatus) state.filters.docsStatus = options.docsStatus;
+    if (options.docsTruck) state.filters.docsTruck = options.docsTruck;
+    if (options.docsDriver) state.filters.docsDriver = options.docsDriver;
+    if (options.docsType) state.filters.docsType = options.docsType;
+
+    // Hide all page views
+    $$('.page-view').forEach((sec) => {
+      sec.hidden = true;
+    });
+
+    const target = $(`#view-${view}`);
+    if (target) target.hidden = false;
+
+    // Highlight sidebar active item
+    const sidebarKey =
+      view === 'truck-profile' ? 'trucks' : view === 'driver-profile' ? 'drivers' : view;
+    $$('.sidebar-nav .nav-item[data-nav]').forEach((item) => {
+      const active = item.getAttribute('data-nav') === sidebarKey;
+      item.classList.toggle('is-active', active);
+      if (active) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    });
+
+    // Close mobile sidebar if open
+    closeMobileSidebar();
+
+    // Update breadcrumb & render view
+    renderBreadcrumb();
+    renderCurrentView();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function renderBreadcrumb() {
+    const bc = $('#topbar-breadcrumb');
+    if (!bc) return;
+    const company = escapeHtml(state.data.companyName || 'DSB BOREWELLS');
+    const view = state.currentView;
+
+    let html = `<button type="button" class="breadcrumb-link breadcrumb-brand-btn" data-nav="dashboard"><img src="assets/images/dsb-icon.png" alt="" class="breadcrumb-logo app-icon-adaptive" width="18" height="18"><span>${company}</span></button>`;
+    const sep = `<span aria-hidden="true">/</span>`;
+
+    if (view === 'dashboard') {
+      html += `${sep}<span class="breadcrumb-current">Dashboard</span>`;
+    } else if (view === 'trucks') {
+      html += `${sep}<span class="breadcrumb-current">Trucks / Vehicles</span>`;
+    } else if (view === 'truck-profile') {
+      const truck = getTruckById(state.selectedTruckId);
+      html += `${sep}<button type="button" class="breadcrumb-link" data-nav="trucks">Trucks</button>`;
+      html += `${sep}<span class="breadcrumb-current">${escapeHtml(truck ? truck.plate : 'Profile')}</span>`;
+    } else if (view === 'drivers') {
+      html += `${sep}<span class="breadcrumb-current">Drivers</span>`;
+    } else if (view === 'driver-profile') {
+      const driver = getDriverById(state.selectedDriverId);
+      html += `${sep}<button type="button" class="breadcrumb-link" data-nav="drivers">Drivers</button>`;
+      html += `${sep}<span class="breadcrumb-current">${escapeHtml(driver ? driver.name : 'Profile')}</span>`;
+    } else if (view === 'documents') {
+      html += `${sep}<span class="breadcrumb-current">Documents</span>`;
+    } else if (view === 'settings') {
+      html += `${sep}<span class="breadcrumb-current">Settings</span>`;
+    }
+
+    bc.innerHTML = html;
+  }
+
+  function updateSidebarCounters() {
+    const stats = computeSummaryStats();
+    $('#nav-count-trucks').textContent = stats.totalTrucks;
+    $('#nav-count-drivers').textContent = stats.totalDrivers;
+    const alertBadge = $('#nav-alert-docs');
+    const alertCount = stats.expiredCount + stats.urgentDocs.length;
+    alertBadge.textContent = alertCount;
+    alertBadge.hidden = alertCount === 0;
+  }
+
+  function renderCurrentView() {
+    updateSidebarCounters();
+    renderBreadcrumb();
+    syncBranding();
+    $('#today-date-label').textContent = formatTodayHeader();
+
+    switch (state.currentView) {
+      case 'dashboard':
+        renderDashboard();
+        break;
+      case 'trucks':
+        renderTrucksView();
+        break;
+      case 'truck-profile':
+        renderTruckProfile(state.selectedTruckId);
+        break;
+      case 'drivers':
+        renderDriversView();
+        break;
+      case 'driver-profile':
+        renderDriverProfile(state.selectedDriverId);
+        break;
+      case 'documents':
+        renderDocumentsView();
+        break;
+      case 'settings':
+        renderSettingsView();
+        break;
+      default:
+        renderDashboard();
+    }
+    refreshIcons();
+  }
+
+  function openMobileSidebar() {
+    $('#sidebar').classList.add('is-open');
+    $('#sidebar-backdrop').hidden = false;
+    $('#mobile-menu-btn').setAttribute('aria-expanded', 'true');
+  }
+
+  function closeMobileSidebar() {
+    $('#sidebar').classList.remove('is-open');
+    $('#sidebar-backdrop').hidden = true;
+    $('#mobile-menu-btn').setAttribute('aria-expanded', 'false');
+  }
+
+  /* -------------------------------------------------------------------
+     RENDER: DASHBOARD OVERVIEW
+     ------------------------------------------------------------------- */
+  function renderDashboard() {
+    const stats = computeSummaryStats();
+
+    // KPI Cards
+    const kpiHtml = `
+      <button type="button" class="kpi-card" data-kpi-nav="trucks">
+        <div class="kpi-top">
+          <span class="kpi-label">Total Trucks</span>
+          <span class="kpi-icon kpi-icon-blue"><img src="assets/images/dsb-icon.png" alt="" class="app-icon-img app-icon-adaptive" width="18" height="18"></span>
+        </div>
+        <div class="kpi-value">${stats.totalTrucks}</div>
+        <div class="kpi-foot">Registered fleet vehicles</div>
+      </button>
+
+      <button type="button" class="kpi-card" data-kpi-nav="drivers">
+        <div class="kpi-top">
+          <span class="kpi-label">Total Drivers</span>
+          <span class="kpi-icon kpi-icon-slate"><i data-lucide="users"></i></span>
+        </div>
+        <div class="kpi-value">${stats.totalDrivers}</div>
+        <div class="kpi-foot">Active crew profiles</div>
+      </button>
+
+      <button type="button" class="kpi-card" data-kpi-nav="insurance">
+        <div class="kpi-top">
+          <span class="kpi-label">Active Insurance</span>
+          <span class="kpi-icon kpi-icon-green"><i data-lucide="shield-check"></i></span>
+        </div>
+        <div class="kpi-value">${stats.activeInsurance}</div>
+        <div class="kpi-foot">of ${stats.totalTrucks} trucks insured</div>
+      </button>
+
+      <button type="button" class="kpi-card" data-kpi-nav="expiring">
+        <div class="kpi-top">
+          <span class="kpi-label">Expiring Soon</span>
+          <span class="kpi-icon kpi-icon-warn"><i data-lucide="clock"></i></span>
+        </div>
+        <div class="kpi-value">${stats.expiringSoonCount}</div>
+        <div class="kpi-foot">Due within 1–30 days</div>
+      </button>
+
+      <button type="button" class="kpi-card" data-kpi-nav="expired">
+        <div class="kpi-top">
+          <span class="kpi-label">Expired Documents</span>
+          <span class="kpi-icon kpi-icon-red"><i data-lucide="alert-octagon"></i></span>
+        </div>
+        <div class="kpi-value">${stats.expiredCount}</div>
+        <div class="kpi-foot">Requires immediate renewal</div>
+      </button>
+    `;
+    $('#dashboard-kpis').innerHTML = kpiHtml;
+
+    // Compliance Stacked Bar
+    const totalDocs = stats.allDocs.length || 1;
+    const pct = (n) => ((n / totalDocs) * 100).toFixed(2);
+    $('#compliance-bar-container').innerHTML =
+      stats.allDocs.length === 0
+        ? `<div class="empty-state empty-state-compact">
+            <p class="empty-desc">Add your first truck or driver to start tracking compliance health.</p>
+          </div>`
+        : `<div class="compliance-body">
+            <div class="compliance-bar" role="img" aria-label="Document compliance breakdown">
+              ${stats.validDocs.length ? `<div class="compliance-seg seg-valid" style="width:${pct(stats.validDocs.length)}%" title="Valid: ${stats.validDocs.length}"></div>` : ''}
+              ${stats.warningDocs.length ? `<div class="compliance-seg seg-warning" style="width:${pct(stats.warningDocs.length)}%" title="Expiring 8–30d: ${stats.warningDocs.length}"></div>` : ''}
+              ${stats.urgentDocs.length ? `<div class="compliance-seg seg-urgent" style="width:${pct(stats.urgentDocs.length)}%" title="Urgent 1–7d: ${stats.urgentDocs.length}"></div>` : ''}
+              ${stats.expiredDocs.length ? `<div class="compliance-seg seg-expired" style="width:${pct(stats.expiredDocs.length)}%" title="Expired: ${stats.expiredDocs.length}"></div>` : ''}
+              ${stats.missingDocs.length ? `<div class="compliance-seg seg-missing" style="width:${pct(stats.missingDocs.length)}%" title="Not Provided: ${stats.missingDocs.length}"></div>` : ''}
+            </div>
+            <div class="compliance-legend">
+              <span class="compliance-legend-item"><span class="legend-dot seg-valid"></span>Valid (&gt;30d): <strong class="tabular">${stats.validDocs.length}</strong></span>
+              <span class="compliance-legend-item"><span class="legend-dot seg-warning"></span>Expiring (8–30d): <strong class="tabular">${stats.warningDocs.length}</strong></span>
+              <span class="compliance-legend-item"><span class="legend-dot seg-urgent"></span>Urgent (1–7d): <strong class="tabular">${stats.urgentDocs.length}</strong></span>
+              <span class="compliance-legend-item"><span class="legend-dot seg-expired"></span>Expired: <strong class="tabular">${stats.expiredDocs.length}</strong></span>
+              <span class="compliance-legend-item"><span class="legend-dot seg-missing"></span>No Date: <strong class="tabular">${stats.missingDocs.length}</strong></span>
+            </div>
+          </div>`;
+
+    // Expired & Urgent Alerts
+    const urgentCombined = [...stats.expiredDocs, ...stats.urgentDocs].sort(
+      (a, b) => (a.expiry.daysLeft ?? 99999) - (b.expiry.daysLeft ?? 99999)
+    );
+    $('#alert-urgent-count').textContent = urgentCombined.length;
+    $('#dashboard-expired-list').innerHTML = urgentCombined.length
+      ? urgentCombined.map(renderAlertRow).join('')
+      : `<div class="empty-state empty-state-compact">
+          <div class="empty-icon"><i data-lucide="shield-check"></i></div>
+          <p class="empty-title">All caught up</p>
+          <p class="empty-desc">No expired or urgent documents right now.</p>
+        </div>`;
+
+    // Upcoming Renewals (8-30 days)
+    const upcomingSorted = [...stats.warningDocs].sort(
+      (a, b) => (a.expiry.daysLeft ?? 99999) - (b.expiry.daysLeft ?? 99999)
+    );
+    $('#alert-upcoming-count').textContent = upcomingSorted.length;
+    $('#dashboard-upcoming-list').innerHTML = upcomingSorted.length
+      ? upcomingSorted.map(renderAlertRow).join('')
+      : `<div class="empty-state empty-state-compact">
+          <div class="empty-icon"><i data-lucide="calendar-check"></i></div>
+          <p class="empty-title">Clear horizon</p>
+          <p class="empty-desc">No documents expiring within the next 8 to 30 days.</p>
+        </div>`;
+
+    // Recently Added Trucks
+    const recentTrucks = [...state.data.trucks]
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+      .slice(0, 5);
+
+    $('#dashboard-recent-trucks').innerHTML = recentTrucks.length
+      ? `<div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Number Plate</th>
+                <th>Truck Name</th>
+                <th>Insurance Agent</th>
+                <th>Insurance Expiry</th>
+                <th>Days Remaining</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${recentTrucks
+                .map((t) => {
+                  const ins = getExpiryInfo(t.insurance?.expiryDate);
+                  const worst = getTruckWorstStatus(t);
+                  return `<tr class="row-clickable" data-open-truck="${escapeHtml(t.id)}">
+                    <td><span class="plate-badge">${escapeHtml(t.plate)}</span></td>
+                    <td>
+                      <div class="cell-primary">${escapeHtml(t.name)}</div>
+                      <div class="cell-sub">${escapeHtml(t.model || t.type)}</div>
+                    </td>
+                    <td>
+                      <div>${escapeHtml(t.insurance?.agentName || '—')}</div>
+                      <div class="cell-sub tabular">${escapeHtml(t.insurance?.agentContact || '')}</div>
+                    </td>
+                    <td class="tabular">${escapeHtml(formatDisplayDate(t.insurance?.expiryDate))}</td>
+                    <td>${renderStatusBadge(ins)}</td>
+                    <td>${renderStatusBadge(worst, STATUS_META[worst.status].label)}</td>
+                  </tr>`;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>`
+      : renderEmptyState({
+          icon: 'truck',
+          title: 'No trucks added yet',
+          desc: 'Add your first borewell rig or support vehicle to start tracking insurance and permits.',
+          actionLabel: 'Add New Truck',
+          actionAttr: 'data-action="open-add-truck"'
+        });
+  }
+
+  function renderAlertRow(item) {
+    const ownerTag =
+      item.ownerType === 'truck'
+        ? `<span class="plate-badge">${escapeHtml(item.ownerLabel)}</span>`
+        : `<span class="type-tag">${escapeHtml(item.ownerLabel)}</span>`;
+    const btnAttr =
+      item.ownerType === 'truck'
+        ? `data-quick-docs="${escapeHtml(item.ownerId)}"`
+        : `data-edit-driver="${escapeHtml(item.ownerId)}"`;
+
+    return `<div class="alert-row">
+      <div class="alert-row-main">
+        <div class="alert-row-title">
+          ${ownerTag}
+          <span>${escapeHtml(item.name)}</span>
+        </div>
+        <div class="alert-row-sub">
+          ${item.ownerType === 'truck' ? escapeHtml(item.ownerSub) + ' · ' : 'Driver Licence · '}
+          Expiry: ${escapeHtml(formatDisplayDate(item.expiryDate))}
+        </div>
+      </div>
+      <div class="alert-row-right">
+        ${renderStatusBadge(item.expiry)}
+        <button type="button" class="btn btn-secondary btn-sm" ${btnAttr}>Renew</button>
+      </div>
+    </div>`;
+  }
+
+  function renderEmptyState({ icon, title, desc, actionLabel, actionAttr }) {
+    return `<div class="empty-state">
+      <div class="empty-icon"><i data-lucide="${icon}"></i></div>
+      <p class="empty-title">${escapeHtml(title)}</p>
+      <p class="empty-desc">${escapeHtml(desc)}</p>
+      ${actionLabel ? `<div class="empty-actions"><button type="button" class="btn btn-primary btn-sm" ${actionAttr}><i data-lucide="plus"></i><span>${escapeHtml(actionLabel)}</span></button></div>` : ''}
+    </div>`;
+  }
+
+  /* -------------------------------------------------------------------
+     RENDER: TRUCKS / VEHICLES VIEW
+     ------------------------------------------------------------------- */
+  function getFilteredSortedTrucks() {
+    const q = state.filters.trucksSearch.trim().toLowerCase();
+    const statusFilter = state.filters.trucksStatus;
+    const sortBy = state.filters.trucksSort;
+
+    let list = state.data.trucks.filter((t) => {
+      if (q) {
+        const hay = [
+          t.plate,
+          t.name,
+          t.model,
+          t.type,
+          t.insurance?.agentName,
+          t.insurance?.agentContact,
+          t.insurance?.company,
+          t.insurance?.policyNumber
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      if (statusFilter !== 'all') {
+        const worst = getTruckWorstStatus(t);
+        const ins = getExpiryInfo(t.insurance?.expiryDate);
+        if (worst.status !== statusFilter && ins.status !== statusFilter) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    list.sort((a, b) => {
+      if (sortBy === 'ins-asc') {
+        const da = getExpiryInfo(a.insurance?.expiryDate).daysLeft ?? 999999;
+        const db = getExpiryInfo(b.insurance?.expiryDate).daysLeft ?? 999999;
+        return da - db;
+      }
+      if (sortBy === 'recent') {
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      }
+      if (sortBy === 'name-asc') {
+        return (a.name || '').localeCompare(b.name || '');
+      }
+      if (sortBy === 'plate-asc') {
+        return (a.plate || '').localeCompare(b.plate || '');
+      }
+      return 0;
+    });
+
+    return list;
+  }
+
+  function renderTrucksView() {
+    // Sync filter controls
+    $('#trucks-search').value = state.filters.trucksSearch;
+    $('#trucks-status-filter').value = state.filters.trucksStatus;
+    $('#trucks-sort').value = state.filters.trucksSort;
+    $$('[data-truck-view]').forEach((btn) => {
+      const active = btn.getAttribute('data-truck-view') === state.truckViewMode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+
+    const list = getFilteredSortedTrucks();
+    $('#trucks-result-count').textContent = `${list.length} ${list.length === 1 ? 'vehicle' : 'vehicles'}`;
+    const container = $('#trucks-list-container');
+
+    if (state.data.trucks.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'truck',
+        title: 'No trucks in your fleet yet',
+        desc: 'Add your borewell rigs, compressor trucks, and support lorries to manage documents and insurance.',
+        actionLabel: 'Add New Truck',
+        actionAttr: 'data-action="open-add-truck"'
+      });
+      return;
+    }
+
+    if (list.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'search-x',
+        title: 'No matching trucks',
+        desc: 'Try adjusting your search query or status filter.'
+      });
+      return;
+    }
+
+    if (state.truckViewMode === 'cards') {
+      container.innerHTML = `<div class="cards-grid">
+        ${list
+          .map((t) => {
+            const ins = getExpiryInfo(t.insurance?.expiryDate);
+            const worst = getTruckWorstStatus(t);
+            const issueCount = (t.documents || []).filter((d) => {
+              const s = getExpiryInfo(d.expiryDate).status;
+              return s === 'expired' || s === 'urgent';
+            }).length;
+
+            return `<article class="truck-card" data-open-truck="${escapeHtml(t.id)}">
+              <div class="truck-card-head">
+                <div>
+                  <span class="plate-badge">${escapeHtml(t.plate)}</span>
+                  <h3 class="truck-card-title">${escapeHtml(t.name)}</h3>
+                  <p class="cell-sub">${escapeHtml(t.model || '—')} · ${escapeHtml(t.type)}</p>
+                </div>
+                ${renderStatusBadge(worst, STATUS_META[worst.status].label)}
+              </div>
+
+              <div class="truck-card-meta">
+                <div>
+                  <span>Ins. Agent</span>
+                  <strong>${escapeHtml(t.insurance?.agentName || '—')}</strong>
+                </div>
+                <div>
+                  <span>Agent Phone</span>
+                  <strong class="tabular">${escapeHtml(t.insurance?.agentContact || '—')}</strong>
+                </div>
+                <div>
+                  <span>Ins. Expiry</span>
+                  <strong class="tabular">${escapeHtml(formatDisplayDate(t.insurance?.expiryDate))}</strong>
+                </div>
+                <div>
+                  <span>Insurance</span>
+                  <strong>${escapeHtml(ins.daysText)}</strong>
+                </div>
+              </div>
+
+              <div class="truck-card-foot">
+                <span class="cell-sub">${issueCount > 0 ? `${issueCount} ${issueCount === 1 ? 'alert needs' : 'alerts need'} attention` : `${(t.documents || []).length} documents tracked`}</span>
+                <div class="row-actions" data-stop-prop>
+                  <button type="button" class="icon-btn icon-btn-bordered" title="Update Documents" aria-label="Update documents for ${escapeHtml(t.plate)}" data-quick-docs="${escapeHtml(t.id)}">
+                    <i data-lucide="file-pen-line"></i>
+                  </button>
+                  <button type="button" class="icon-btn icon-btn-bordered" title="Edit Truck" aria-label="Edit ${escapeHtml(t.plate)}" data-edit-truck="${escapeHtml(t.id)}">
+                    <i data-lucide="pencil"></i>
+                  </button>
+                  <button type="button" class="icon-btn icon-btn-bordered danger" title="Delete Truck" aria-label="Delete ${escapeHtml(t.plate)}" data-delete-truck="${escapeHtml(t.id)}">
+                    <i data-lucide="trash-2"></i>
+                  </button>
+                </div>
+              </div>
+            </article>`;
+          })
+          .join('')}
+      </div>`;
+      return;
+    }
+
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Number Plate</th>
+            <th>Truck Name</th>
+            <th>Insurance Agent</th>
+            <th>Agent Contact</th>
+            <th>Insurance Expiry</th>
+            <th>Days Remaining</th>
+            <th>Document Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${list
+            .map((t) => {
+              const ins = getExpiryInfo(t.insurance?.expiryDate);
+              const worst = getTruckWorstStatus(t);
+              const expiredOrUrgent = (t.documents || []).filter((d) => {
+                const st = getExpiryInfo(d.expiryDate).status;
+                return st === 'expired' || st === 'urgent';
+              }).length;
+
+              return `<tr class="row-clickable" data-open-truck="${escapeHtml(t.id)}">
+                <td><span class="plate-badge">${escapeHtml(t.plate)}</span></td>
+                <td>
+                  <div class="cell-primary">${escapeHtml(t.name)}</div>
+                  <div class="cell-sub">${escapeHtml(t.model || '—')} · ${escapeHtml(t.type)}</div>
+                </td>
+                <td>
+                  <div>${escapeHtml(t.insurance?.agentName || '—')}</div>
+                  <div class="cell-sub">${escapeHtml(t.insurance?.company || '')}</div>
+                </td>
+                <td class="tabular" data-stop-prop>
+                  ${t.insurance?.agentContact ? `<a href="tel:${escapeHtml(safeTelHref(t.insurance.agentContact))}" class="cell-link">${escapeHtml(t.insurance.agentContact)}</a>` : '—'}
+                </td>
+                <td class="tabular">${escapeHtml(formatDisplayDate(t.insurance?.expiryDate))}</td>
+                <td>${renderStatusBadge(ins)}</td>
+                <td>
+                  ${renderStatusBadge(worst, STATUS_META[worst.status].label)}
+                  <div class="cell-sub">${expiredOrUrgent > 0 ? `${expiredOrUrgent} urgent/expired` : `${(t.documents || []).length} docs`}</div>
+                </td>
+                <td data-stop-prop>
+                  <div class="row-actions">
+                    <button type="button" class="icon-btn icon-btn-bordered" title="View Details" aria-label="View details for ${escapeHtml(t.plate)}" data-open-truck="${escapeHtml(t.id)}">
+                      <i data-lucide="eye"></i>
+                    </button>
+                    <button type="button" class="icon-btn icon-btn-bordered" title="Edit Truck" aria-label="Edit ${escapeHtml(t.plate)}" data-edit-truck="${escapeHtml(t.id)}">
+                      <i data-lucide="pencil"></i>
+                    </button>
+                    <button type="button" class="icon-btn icon-btn-bordered" title="Update Documents" aria-label="Update documents for ${escapeHtml(t.plate)}" data-quick-docs="${escapeHtml(t.id)}">
+                      <i data-lucide="file-pen-line"></i>
+                    </button>
+                    <button type="button" class="icon-btn icon-btn-bordered danger" title="Delete Truck" aria-label="Delete ${escapeHtml(t.plate)}" data-delete-truck="${escapeHtml(t.id)}">
+                      <i data-lucide="trash-2"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  /* -------------------------------------------------------------------
+     RENDER: TRUCK PROFILE DETAIL PAGE
+     ------------------------------------------------------------------- */
+  function renderTruckProfile(truckId) {
+    const truck = getTruckById(truckId);
+    const container = $('#truck-profile-container');
+    if (!truck) {
+      container.innerHTML = renderEmptyState({
+        icon: 'truck',
+        title: 'Truck not found',
+        desc: 'This vehicle record may have been deleted.',
+        actionLabel: 'Back to Trucks',
+        actionAttr: 'data-nav="trucks"'
+      });
+      return;
+    }
+
+    const insInfo = getExpiryInfo(truck.insurance?.expiryDate);
+    const worst = getTruckWorstStatus(truck);
+    const assignedDrivers = state.data.drivers.filter((d) => d.assignedTruckId === truck.id);
+    const unassignedOrOtherDrivers = state.data.drivers.filter((d) => d.assignedTruckId !== truck.id);
+
+    container.innerHTML = `
+      <div class="profile-top-bar">
+        <button type="button" class="btn btn-secondary btn-sm" data-nav="trucks">
+          <i data-lucide="arrow-left"></i>
+          <span>Back to Trucks</span>
+        </button>
+        <div class="page-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-quick-docs="${escapeHtml(truck.id)}">
+            <i data-lucide="file-pen-line"></i>
+            <span>Update Documents</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-edit-truck="${escapeHtml(truck.id)}">
+            <i data-lucide="pencil"></i>
+            <span>Edit Truck</span>
+          </button>
+          <button type="button" class="btn btn-danger-outline btn-sm" data-delete-truck="${escapeHtml(truck.id)}">
+            <i data-lucide="trash-2"></i>
+            <span>Delete</span>
+          </button>
+        </div>
+      </div>
+
+      <section class="profile-hero">
+        <div class="profile-hero-main">
+          <div class="profile-icon-box"><img src="assets/images/dsb-icon.png" alt="" class="app-icon-img app-icon-adaptive" width="30" height="30"></div>
+          <div>
+            <div class="profile-title-row">
+              <h1 id="truck-profile-title" class="profile-title">${escapeHtml(truck.name)}</h1>
+              <span class="plate-badge">${escapeHtml(truck.plate)}</span>
+              ${renderStatusBadge(worst, `Compliance: ${STATUS_META[worst.status].label}`)}
+            </div>
+            <p class="profile-sub">${escapeHtml(truck.model || 'Model not specified')} · ${escapeHtml(truck.type)} · Added ${escapeHtml(formatDisplayDate(truck.createdAt))}</p>
+          </div>
+        </div>
+        <div>
+          <span class="cell-sub" style="display:block;text-align:right;margin-bottom:4px;">Insurance Status</span>
+          ${renderStatusBadge(insInfo)}
+        </div>
+      </section>
+
+      <div class="profile-grid">
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">Vehicle Information</h2>
+          </div>
+          <dl class="detail-list">
+            <div class="detail-item">
+              <dt>Number Plate</dt>
+              <dd class="tabular">${escapeHtml(truck.plate)}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Truck Name</dt>
+              <dd>${escapeHtml(truck.name)}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Model</dt>
+              <dd>${escapeHtml(truck.model || '—')}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Vehicle Type</dt>
+              <dd>${escapeHtml(truck.type)}</dd>
+            </div>
+            <div class="detail-item detail-span-2">
+              <dt>Notes</dt>
+              <dd>${escapeHtml(truck.notes || 'No additional notes recorded.')}</dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">Insurance Details</h2>
+            ${renderStatusBadge(insInfo)}
+          </div>
+          <dl class="detail-list">
+            <div class="detail-item">
+              <dt>Insurance Company</dt>
+              <dd>${escapeHtml(truck.insurance?.company || '—')}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Policy Number</dt>
+              <dd class="tabular">${escapeHtml(truck.insurance?.policyNumber || '—')}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Agent Name</dt>
+              <dd>${escapeHtml(truck.insurance?.agentName || '—')}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Agent Contact</dt>
+              <dd class="tabular">${truck.insurance?.agentContact ? `<a href="tel:${escapeHtml(safeTelHref(truck.insurance.agentContact))}" class="cell-link">${escapeHtml(truck.insurance.agentContact)}</a>` : '—'}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Start Date</dt>
+              <dd class="tabular">${escapeHtml(formatDisplayDate(truck.insurance?.startDate))}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Expiry Date</dt>
+              <dd class="tabular">${escapeHtml(formatDisplayDate(truck.insurance?.expiryDate))}</dd>
+            </div>
+          </dl>
+        </article>
+
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">Assigned Drivers (${assignedDrivers.length})</h2>
+          </div>
+          <div class="assigned-driver-list">
+            ${assignedDrivers.length
+              ? assignedDrivers
+                  .map((d) => {
+                    const lic = getExpiryInfo(d.licenceExpiryDate);
+                    return `<div class="assigned-driver-item">
+                      <div class="driver-cell">
+                        <span class="avatar-sm">${escapeHtml(getInitials(d.name))}</span>
+                        <div>
+                          <button type="button" class="cell-link" style="background:none;border:0;padding:0;font-weight:600;" data-open-driver="${escapeHtml(d.id)}">${escapeHtml(d.name)}</button>
+                          <div class="cell-sub tabular">${escapeHtml(d.phone)} · ${renderStatusBadge(lic)}</div>
+                        </div>
+                      </div>
+                      <button type="button" class="icon-btn icon-btn-bordered danger" title="Unassign Driver" aria-label="Unassign ${escapeHtml(d.name)}" data-unassign-driver="${escapeHtml(d.id)}">
+                        <i data-lucide="user-minus"></i>
+                      </button>
+                    </div>`;
+                  })
+                  .join('')
+              : `<div class="empty-state empty-state-compact">
+                  <p class="empty-desc">No driver currently assigned to this truck.</p>
+                </div>`}
+          </div>
+          ${unassignedOrOtherDrivers.length
+            ? `<div class="quick-assign-row">
+                <select id="profile-assign-driver-select" class="form-control form-control-sm" aria-label="Select driver to assign">
+                  <option value="">Assign a driver…</option>
+                  ${unassignedOrOtherDrivers
+                    .map(
+                      (d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}${d.assignedTruckId ? ' (reassign)' : ''}</option>`
+                    )
+                    .join('')}
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" id="profile-assign-driver-btn" data-truck-id="${escapeHtml(truck.id)}">Assign</button>
+              </div>`
+            : ''}
+        </article>
+      </div>
+
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Vehicle Compliance Documents (${(truck.documents || []).length})</h2>
+            <p class="card-subtitle">Insurance, PUC, Fitness Certificate, Road Tax, National Permit, State Permit, and custom documents.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" data-quick-docs="${escapeHtml(truck.id)}">
+            <i data-lucide="plus"></i>
+            <span>Update / Add Docs</span>
+          </button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Document Name</th>
+                <th>Reference / Number</th>
+                <th>Issue Date</th>
+                <th>Expiry Date</th>
+                <th>Days Remaining</th>
+                <th>Attachment</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(truck.documents || [])
+                .map((doc) => {
+                  const info = getExpiryInfo(doc.expiryDate);
+                  return `<tr>
+                    <td>
+                      <div class="cell-primary">${escapeHtml(doc.name)}</div>
+                      <div class="cell-sub">${escapeHtml(doc.category || 'Other Document')}</div>
+                    </td>
+                    <td class="tabular">${escapeHtml(doc.number || '—')}</td>
+                    <td class="tabular">${escapeHtml(formatDisplayDate(doc.issueDate))}</td>
+                    <td class="tabular">${escapeHtml(formatDisplayDate(doc.expiryDate))}</td>
+                    <td>${renderStatusBadge(info)}</td>
+                    <td>
+                      ${doc.attachment
+                        ? `<button type="button" class="btn btn-secondary btn-sm" data-preview-attachment="${escapeHtml(truck.id)}:${escapeHtml(doc.id)}">
+                            <i data-lucide="paperclip"></i>
+                            <span>${escapeHtml(doc.attachment.name)}</span>
+                          </button>`
+                        : `<span class="text-muted">None</span>`}
+                    </td>
+                  </tr>`;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </article>
+    `;
+  }
+
+  /* -------------------------------------------------------------------
+     RENDER: DRIVERS VIEW
+     ------------------------------------------------------------------- */
+  function getFilteredSortedDrivers() {
+    const q = state.filters.driversSearch.trim().toLowerCase();
+    const statusFilter = state.filters.driversStatus;
+    const assignedFilter = state.filters.driversAssigned;
+    const sortBy = state.filters.driversSort;
+
+    const list = state.data.drivers.filter((d) => {
+      if (q) {
+        const truck = getTruckById(d.assignedTruckId);
+        const hay = [
+          d.name,
+          d.phone,
+          d.licenceNumber,
+          d.licenceType,
+          d.address,
+          truck?.plate,
+          truck?.name
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      if (statusFilter !== 'all') {
+        const info = getExpiryInfo(d.licenceExpiryDate);
+        if (info.status !== statusFilter) return false;
+      }
+
+      if (assignedFilter === 'assigned' && !d.assignedTruckId) return false;
+      if (assignedFilter === 'unassigned' && d.assignedTruckId) return false;
+
+      return true;
+    });
+
+    list.sort((a, b) => {
+      if (sortBy === 'lic-asc') {
+        const da = getExpiryInfo(a.licenceExpiryDate).daysLeft ?? 999999;
+        const db = getExpiryInfo(b.licenceExpiryDate).daysLeft ?? 999999;
+        return da - db;
+      }
+      if (sortBy === 'recent') {
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      }
+      if (sortBy === 'name-asc') {
+        return (a.name || '').localeCompare(b.name || '');
+      }
+      return 0;
+    });
+
+    return list;
+  }
+
+  function renderDriversView() {
+    $('#drivers-search').value = state.filters.driversSearch;
+    $('#drivers-status-filter').value = state.filters.driversStatus;
+    $('#drivers-assigned-filter').value = state.filters.driversAssigned;
+    $('#drivers-sort').value = state.filters.driversSort;
+
+    const list = getFilteredSortedDrivers();
+    $('#drivers-result-count').textContent = `${list.length} ${list.length === 1 ? 'driver' : 'drivers'}`;
+    const container = $('#drivers-list-container');
+
+    if (state.data.drivers.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'users',
+        title: 'No drivers added yet',
+        desc: 'Add your fleet drivers to track licence renewals and assign them to borewell trucks.',
+        actionLabel: 'Add New Driver',
+        actionAttr: 'data-action="open-add-driver"'
+      });
+      return;
+    }
+
+    if (list.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'search-x',
+        title: 'No matching drivers',
+        desc: 'Try clearing or adjusting your driver filters.'
+      });
+      return;
+    }
+
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Driver Name</th>
+            <th>Phone Number</th>
+            <th>Licence Number</th>
+            <th>Licence Expiry</th>
+            <th>Days Remaining</th>
+            <th>Assigned Truck</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${list
+            .map((d) => {
+              const lic = getExpiryInfo(d.licenceExpiryDate);
+              const truck = getTruckById(d.assignedTruckId);
+              return `<tr class="row-clickable" data-open-driver="${escapeHtml(d.id)}">
+                <td>
+                  <div class="driver-cell">
+                    <span class="avatar-sm">${escapeHtml(getInitials(d.name))}</span>
+                    <div>
+                      <div class="cell-primary">${escapeHtml(d.name)}</div>
+                      <div class="cell-sub">${escapeHtml(d.licenceType || 'Driver')}</div>
+                    </div>
+                  </div>
+                </td>
+                <td class="tabular" data-stop-prop>
+                  <a href="tel:${escapeHtml(safeTelHref(d.phone))}" class="cell-link">${escapeHtml(d.phone)}</a>
+                </td>
+                <td class="tabular"><span class="badge-mono">${escapeHtml(d.licenceNumber)}</span></td>
+                <td class="tabular">${escapeHtml(formatDisplayDate(d.licenceExpiryDate))}</td>
+                <td>${renderStatusBadge(lic)}</td>
+                <td data-stop-prop>
+                  ${truck
+                    ? `<button type="button" class="plate-badge" style="cursor:pointer;" data-open-truck="${escapeHtml(truck.id)}" title="${escapeHtml(truck.name)}">${escapeHtml(truck.plate)}</button>`
+                    : `<span class="type-tag">Unassigned</span>`}
+                </td>
+                <td>${renderStatusBadge(lic, STATUS_META[lic.status].label)}</td>
+                <td data-stop-prop>
+                  <div class="row-actions">
+                    <button type="button" class="icon-btn icon-btn-bordered" title="View Profile" aria-label="View profile for ${escapeHtml(d.name)}" data-open-driver="${escapeHtml(d.id)}">
+                      <i data-lucide="eye"></i>
+                    </button>
+                    <button type="button" class="icon-btn icon-btn-bordered" title="Edit Driver" aria-label="Edit ${escapeHtml(d.name)}" data-edit-driver="${escapeHtml(d.id)}">
+                      <i data-lucide="pencil"></i>
+                    </button>
+                    <button type="button" class="icon-btn icon-btn-bordered danger" title="Delete Driver" aria-label="Delete ${escapeHtml(d.name)}" data-delete-driver="${escapeHtml(d.id)}">
+                      <i data-lucide="trash-2"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  /* -------------------------------------------------------------------
+     RENDER: DRIVER PROFILE DETAIL PAGE
+     ------------------------------------------------------------------- */
+  function renderDriverProfile(driverId) {
+    const driver = getDriverById(driverId);
+    const container = $('#driver-profile-container');
+    if (!driver) {
+      container.innerHTML = renderEmptyState({
+        icon: 'users',
+        title: 'Driver not found',
+        desc: 'This driver profile may have been deleted.',
+        actionLabel: 'Back to Drivers',
+        actionAttr: 'data-nav="drivers"'
+      });
+      return;
+    }
+
+    const lic = getExpiryInfo(driver.licenceExpiryDate);
+    const assignedTruck = getTruckById(driver.assignedTruckId);
+
+    container.innerHTML = `
+      <div class="profile-top-bar">
+        <button type="button" class="btn btn-secondary btn-sm" data-nav="drivers">
+          <i data-lucide="arrow-left"></i>
+          <span>Back to Drivers</span>
+        </button>
+        <div class="page-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-edit-driver="${escapeHtml(driver.id)}">
+            <i data-lucide="pencil"></i>
+            <span>Edit Driver</span>
+          </button>
+          <button type="button" class="btn btn-danger-outline btn-sm" data-delete-driver="${escapeHtml(driver.id)}">
+            <i data-lucide="trash-2"></i>
+            <span>Delete</span>
+          </button>
+        </div>
+      </div>
+
+      <section class="profile-hero">
+        <div class="profile-hero-main">
+          <div class="profile-icon-box" style="font-size:20px;font-weight:700;">${escapeHtml(getInitials(driver.name))}</div>
+          <div>
+            <div class="profile-title-row">
+              <h1 id="driver-profile-title" class="profile-title">${escapeHtml(driver.name)}</h1>
+              <span class="type-tag">${escapeHtml(driver.licenceType || 'Driver')}</span>
+              ${renderStatusBadge(lic, `Licence: ${STATUS_META[lic.status].label}`)}
+            </div>
+            <p class="profile-sub tabular">${escapeHtml(driver.phone)} · Added ${escapeHtml(formatDisplayDate(driver.createdAt))}</p>
+          </div>
+        </div>
+        <div>
+          <span class="cell-sub" style="display:block;text-align:right;margin-bottom:4px;">Licence Countdown</span>
+          ${renderStatusBadge(lic)}
+        </div>
+      </section>
+
+      <div class="profile-grid-2">
+        <article class="card">
+          <div class="card-header">
+            <h2 class="card-title">Personal &amp; Contact Information</h2>
+          </div>
+          <dl class="detail-list">
+            <div class="detail-item">
+              <dt>Full Name</dt>
+              <dd>${escapeHtml(driver.name)}</dd>
+            </div>
+            <div class="detail-item">
+              <dt>Phone Number</dt>
+              <dd class="tabular"><a href="tel:${escapeHtml(safeTelHref(driver.phone))}" class="cell-link">${escapeHtml(driver.phone)}</a></dd>
+            </div>
+            <div class="detail-item detail-span-2">
+              <dt>Address</dt>
+              <dd>${escapeHtml(driver.address || '—')}</dd>
+            </div>
+            <div class="detail-item detail-span-2">
+              <dt>Emergency Contact</dt>
+              <dd>${escapeHtml(driver.emergencyContact || '—')}</dd>
+            </div>
+            <div class="detail-item detail-span-2">
+              <dt>Additional Notes</dt>
+              <dd>${escapeHtml(driver.notes || 'No additional notes recorded.')}</dd>
+            </div>
+          </dl>
+        </article>
+
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">Driving Licence Details</h2>
+              ${renderStatusBadge(lic)}
+            </div>
+            <dl class="detail-list">
+              <div class="detail-item">
+                <dt>Licence Number</dt>
+                <dd class="tabular"><span class="badge-mono">${escapeHtml(driver.licenceNumber)}</span></dd>
+              </div>
+              <div class="detail-item">
+                <dt>Licence Type</dt>
+                <dd>${escapeHtml(driver.licenceType || '—')}</dd>
+              </div>
+              <div class="detail-item">
+                <dt>Issue Date</dt>
+                <dd class="tabular">${escapeHtml(formatDisplayDate(driver.licenceIssueDate))}</dd>
+              </div>
+              <div class="detail-item">
+                <dt>Expiry Date</dt>
+                <dd class="tabular">${escapeHtml(formatDisplayDate(driver.licenceExpiryDate))}</dd>
+              </div>
+            </dl>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h2 class="card-title">Assigned Truck</h2>
+            </div>
+            <div class="card-body">
+              ${assignedTruck
+                ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px;">
+                    <div>
+                      <span class="plate-badge">${escapeHtml(assignedTruck.plate)}</span>
+                      <div class="cell-primary" style="margin-top:8px;">${escapeHtml(assignedTruck.name)}</div>
+                      <div class="cell-sub">${escapeHtml(assignedTruck.model || '')} · ${escapeHtml(assignedTruck.type)}</div>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" data-open-truck="${escapeHtml(assignedTruck.id)}">View Truck</button>
+                  </div>`
+                : `<p class="text-muted" style="margin-bottom:16px;">No truck currently assigned to this driver.</p>`}
+              <div class="inline-input-group">
+                <select id="driver-profile-truck-select" class="form-control form-control-sm" aria-label="Change assigned truck">
+                  <option value="">Unassigned</option>
+                  ${state.data.trucks
+                    .map(
+                      (t) => `<option value="${escapeHtml(t.id)}" ${t.id === driver.assignedTruckId ? 'selected' : ''}>${escapeHtml(t.plate)} — ${escapeHtml(t.name)}</option>`
+                    )
+                    .join('')}
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" id="driver-profile-assign-btn" data-driver-id="${escapeHtml(driver.id)}">Update</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    `;
+  }
+
+  /* -------------------------------------------------------------------
+     RENDER: UNIFIED DOCUMENTS VIEW
+     ------------------------------------------------------------------- */
+  function populateDocumentFilters() {
+    const truckSel = $('#docs-truck-filter');
+    truckSel.innerHTML =
+      `<option value="all">All Trucks</option>` +
+      state.data.trucks
+        .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.plate)} (${escapeHtml(t.name)})</option>`)
+        .join('');
+    truckSel.value = state.filters.docsTruck;
+
+    const driverSel = $('#docs-driver-filter');
+    driverSel.innerHTML =
+      `<option value="all">All Drivers</option>` +
+      state.data.drivers
+        .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`)
+        .join('');
+    driverSel.value = state.filters.docsDriver;
+
+    const allCats = [
+      'Insurance',
+      'PUC Certificate',
+      'Fitness Certificate',
+      'Road Tax',
+      'National Permit',
+      'State Permit',
+      'Driving Licence',
+      'Other Document'
+    ];
+    const typeSel = $('#docs-type-filter');
+    typeSel.innerHTML =
+      `<option value="all">All Document Types</option>` +
+      allCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    typeSel.value = state.filters.docsType;
+
+    $('#docs-search').value = state.filters.docsSearch;
+    $('#docs-status-filter').value = state.filters.docsStatus;
+    $('#docs-sort').value = state.filters.docsSort;
+  }
+
+  function getFilteredSortedDocuments() {
+    const q = state.filters.docsSearch.trim().toLowerCase();
+    const { docsTruck, docsDriver, docsType, docsStatus, docsSort } = state.filters;
+
+    const all = getAllUnifiedDocuments();
+    const filtered = all.filter((item) => {
+      if (q) {
+        const hay = [item.name, item.category, item.number, item.ownerLabel, item.ownerSub]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      if (docsTruck !== 'all' && !(item.ownerType === 'truck' && item.ownerId === docsTruck)) {
+        return false;
+      }
+
+      if (docsDriver !== 'all' && !(item.ownerType === 'driver' && item.ownerId === docsDriver)) {
+        return false;
+      }
+
+      if (docsType !== 'all' && item.category !== docsType) {
+        return false;
+      }
+
+      if (docsStatus !== 'all' && item.expiry.status !== docsStatus) {
+        return false;
+      }
+
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      if (docsSort === 'expiry-asc') {
+        const da = a.expiry.daysLeft ?? 999999;
+        const db = b.expiry.daysLeft ?? 999999;
+        return da - db;
+      }
+      if (docsSort === 'expiry-desc') {
+        const da = a.expiry.daysLeft ?? -999999;
+        const db = b.expiry.daysLeft ?? -999999;
+        return db - da;
+      }
+      if (docsSort === 'name-asc') {
+        return (a.name || '').localeCompare(b.name || '');
+      }
+      if (docsSort === 'owner-asc') {
+        return (a.ownerLabel || '').localeCompare(b.ownerLabel || '');
+      }
+      return 0;
+    });
+
+    return filtered;
+  }
+
+  function renderDocumentsView() {
+    populateDocumentFilters();
+    const stats = computeSummaryStats();
+
+    // Summary Filter Chips
+    const chipDefs = [
+      { key: 'all', label: 'All Docs', count: stats.allDocs.length, dot: '' },
+      { key: 'expired', label: 'Expired', count: stats.expiredDocs.length, dot: 'seg-expired' },
+      { key: 'urgent', label: 'Urgent (1–7d)', count: stats.urgentDocs.length, dot: 'seg-urgent' },
+      { key: 'warning', label: 'Expiring (8–30d)', count: stats.warningDocs.length, dot: 'seg-warning' },
+      { key: 'valid', label: 'Valid (>30d)', count: stats.validDocs.length, dot: 'seg-valid' },
+      { key: 'missing', label: 'No Date', count: stats.missingDocs.length, dot: 'seg-missing' }
+    ];
+
+    $('#documents-summary-chips').innerHTML = chipDefs
+      .map(
+        (c) => `<button type="button" class="doc-chip-card ${state.filters.docsStatus === c.key ? 'is-active' : ''}" data-doc-chip="${c.key}">
+          <span class="doc-chip-label">
+            ${c.dot ? `<span class="legend-dot ${c.dot}" aria-hidden="true"></span>` : ''}
+            ${escapeHtml(c.label)}
+          </span>
+          <span class="doc-chip-value">${c.count}</span>
+        </button>`
+      )
+      .join('');
+
+    const hasActiveFilter =
+      state.filters.docsSearch ||
+      state.filters.docsTruck !== 'all' ||
+      state.filters.docsDriver !== 'all' ||
+      state.filters.docsType !== 'all' ||
+      state.filters.docsStatus !== 'all';
+    $('#docs-clear-filters-btn').hidden = !hasActiveFilter;
+
+    const list = getFilteredSortedDocuments();
+    $('#docs-result-count').textContent = `${list.length} ${list.length === 1 ? 'document' : 'documents'}`;
+
+    const container = $('#documents-list-container');
+    if (stats.allDocs.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'file-text',
+        title: 'No documents tracked yet',
+        desc: 'Documents appear automatically when you add trucks or drivers.'
+      });
+      return;
+    }
+
+    if (list.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'filter-x',
+        title: 'No documents match your filters',
+        desc: 'Reset filters to see all vehicle certificates and driver licences.'
+      });
+      return;
+    }
+
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>Owner</th>
+            <th>Ref / Policy No.</th>
+            <th>Issue Date</th>
+            <th>Expiry Date</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${list
+            .map((item) => {
+              const ownerBtn =
+                item.ownerType === 'truck'
+                  ? `<button type="button" class="plate-badge" style="cursor:pointer;" data-open-truck="${escapeHtml(item.ownerId)}">${escapeHtml(item.ownerLabel)}</button>
+                     <div class="cell-sub">${escapeHtml(item.ownerSub)}</div>`
+                  : `<button type="button" class="cell-link" style="background:none;border:0;padding:0;font-weight:600;" data-open-driver="${escapeHtml(item.ownerId)}">${escapeHtml(item.ownerLabel)}</button>
+                     <div class="cell-sub">Driver</div>`;
+
+              const actionBtn =
+                item.ownerType === 'truck'
+                  ? `<button type="button" class="btn btn-secondary btn-sm" data-quick-docs="${escapeHtml(item.ownerId)}">Update</button>`
+                  : `<button type="button" class="btn btn-secondary btn-sm" data-edit-driver="${escapeHtml(item.ownerId)}">Edit</button>`;
+
+              return `<tr>
+                <td>
+                  <div class="cell-primary">${escapeHtml(item.name)}</div>
+                  <div class="cell-sub">${escapeHtml(item.category)}</div>
+                </td>
+                <td>${ownerBtn}</td>
+                <td class="tabular">${escapeHtml(item.number || '—')}</td>
+                <td class="tabular">${escapeHtml(formatDisplayDate(item.issueDate))}</td>
+                <td class="tabular">${escapeHtml(formatDisplayDate(item.expiryDate))}</td>
+                <td>${renderStatusBadge(item.expiry)}</td>
+                <td>
+                  <div class="row-actions">
+                    ${item.attachment
+                      ? `<button type="button" class="icon-btn icon-btn-bordered" title="Preview attachment: ${escapeHtml(item.attachment.name)}" data-preview-attachment="${escapeHtml(item.ownerId)}:${escapeHtml(item.docId)}">
+                          <i data-lucide="paperclip"></i>
+                        </button>`
+                      : ''}
+                    ${actionBtn}
+                  </div>
+                </td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  /* -------------------------------------------------------------------
+     RENDER: SETTINGS VIEW
+     ------------------------------------------------------------------- */
+  function renderSettingsView() {
+    const raw = localStorage.getItem(STORAGE_KEYS.DATA) || '';
+    const kb = (new Blob([raw]).size / 1024).toFixed(1);
+    $('#storage-usage-text').textContent = `Currently using ${kb} KB of LocalStorage in this browser.`;
+    $('#storage-counts-text').textContent = `${state.data.trucks.length} trucks · ${state.data.drivers.length} drivers`;
+    const theme = document.documentElement.getAttribute('data-theme') || 'light';
+    applyTheme(theme, false);
+  }
+
+  /* -------------------------------------------------------------------
+     GLOBAL SEARCH DROPDOWN
+     ------------------------------------------------------------------- */
+  function handleGlobalSearch(query) {
+    const dropdown = $('#global-search-results');
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      dropdown.hidden = true;
+      dropdown.innerHTML = '';
+      return;
+    }
+
+    const truckMatches = state.data.trucks.filter((t) =>
+      [t.plate, t.name, t.model, t.insurance?.agentName, t.insurance?.agentContact, t.insurance?.company]
+        .join(' ')
+        .toLowerCase()
+        .includes(q)
+    );
+
+    const driverMatches = state.data.drivers.filter((d) =>
+      [d.name, d.phone, d.licenceNumber, d.address].join(' ').toLowerCase().includes(q)
+    );
+
+    const docMatches = getAllUnifiedDocuments().filter((doc) =>
+      [doc.name, doc.category, doc.number].join(' ').toLowerCase().includes(q)
+    );
+
+    const parts = [];
+
+    if (truckMatches.length) {
+      parts.push(`<div class="search-group-label">Trucks (${truckMatches.length})</div>`);
+      truckMatches.slice(0, 5).forEach((t) => {
+        parts.push(`<button type="button" class="search-result-item" data-search-truck="${escapeHtml(t.id)}">
+          <span class="search-result-icon"><i data-lucide="truck"></i></span>
+          <span class="search-result-meta">
+            <span class="search-result-title">${escapeHtml(t.plate)} — ${escapeHtml(t.name)}</span>
+            <span class="search-result-sub">Agent: ${escapeHtml(t.insurance?.agentName || '—')} · ${escapeHtml(t.type)}</span>
+          </span>
+        </button>`);
+      });
+    }
+
+    if (driverMatches.length) {
+      parts.push(`<div class="search-group-label">Drivers (${driverMatches.length})</div>`);
+      driverMatches.slice(0, 5).forEach((d) => {
+        parts.push(`<button type="button" class="search-result-item" data-search-driver="${escapeHtml(d.id)}">
+          <span class="search-result-icon"><i data-lucide="user"></i></span>
+          <span class="search-result-meta">
+            <span class="search-result-title">${escapeHtml(d.name)}</span>
+            <span class="search-result-sub">${escapeHtml(d.phone)} · ${escapeHtml(d.licenceNumber)}</span>
+          </span>
+        </button>`);
+      });
+    }
+
+    if (docMatches.length) {
+      parts.push(`<div class="search-group-label">Documents (${docMatches.length})</div>`);
+      docMatches.slice(0, 5).forEach((doc) => {
+        const attr =
+          doc.ownerType === 'truck'
+            ? `data-search-truck="${escapeHtml(doc.ownerId)}"`
+            : `data-search-driver="${escapeHtml(doc.ownerId)}"`;
+        parts.push(`<button type="button" class="search-result-item" ${attr}>
+          <span class="search-result-icon"><i data-lucide="file-text"></i></span>
+          <span class="search-result-meta">
+            <span class="search-result-title">${escapeHtml(doc.name)}</span>
+            <span class="search-result-sub">${escapeHtml(doc.ownerLabel)} · ${escapeHtml(doc.expiry.badgeText)}</span>
+          </span>
+        </button>`);
+      });
+    }
+
+    if (!parts.length) {
+      dropdown.innerHTML = `<div class="search-empty">No results found for “${escapeHtml(query)}”.</div>`;
+    } else {
+      dropdown.innerHTML = parts.join('');
+    }
+    dropdown.hidden = false;
+    refreshIcons();
+  }
+
+  /* -------------------------------------------------------------------
+     TRUCK MODAL (ADD / EDIT) & DOCUMENT EDITOR
+     ------------------------------------------------------------------- */
+  function setTruckModalTab(tabKey) {
+    state.activeTruckModalTab = tabKey;
+    $$('[data-truck-tab]').forEach((btn) => {
+      const active = btn.getAttribute('data-truck-tab') === tabKey;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    $$('[data-truck-panel]').forEach((panel) => {
+      const active = panel.getAttribute('data-truck-panel') === tabKey;
+      panel.classList.toggle('is-active', active);
+      panel.hidden = !active;
+    });
+
+    const order = ['info', 'insurance', 'documents'];
+    const idx = order.indexOf(tabKey);
+    $('#truck-prev-tab-btn').hidden = idx === 0;
+    $('#truck-next-tab-btn').hidden = idx === order.length - 1;
+  }
+
+  function renderDocEditorList(containerId, docsArray, scopePrefix) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    container.innerHTML = docsArray
+      .map((doc, idx) => {
+        const expiryInfo = getExpiryInfo(doc.expiryDate);
+        const isInsurance = doc.typeKey === 'insurance';
+        const lockedName = !doc.isCustom;
+
+        return `<div class="doc-editor-card" data-doc-idx="${idx}">
+          <div class="doc-editor-head">
+            <div class="doc-editor-title">
+              <i data-lucide="${isInsurance ? 'shield-check' : 'file-text'}"></i>
+              <span>${escapeHtml(doc.isCustom ? doc.name || 'Other Document' : doc.name)}</span>
+              ${isInsurance ? `<span class="type-tag">Synced with Insurance</span>` : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span data-live-badge="${scopePrefix}-${idx}">${renderStatusBadge(expiryInfo)}</span>
+              ${doc.isCustom
+                ? `<button type="button" class="icon-btn icon-btn-bordered danger" title="Remove document" aria-label="Remove custom document" data-remove-doc="${scopePrefix}:${idx}">
+                    <i data-lucide="trash-2"></i>
+                  </button>`
+                : ''}
+            </div>
+          </div>
+
+          <div class="doc-editor-grid">
+            <div class="form-group">
+              <label for="${scopePrefix}-name-${idx}">Document Name</label>
+              <input type="text" id="${scopePrefix}-name-${idx}" class="form-control form-control-sm" value="${escapeHtml(doc.name)}" ${lockedName ? 'readonly' : ''} data-doc-field="${scopePrefix}:${idx}:name" placeholder="Document name">
+            </div>
+            <div class="form-group">
+              <label for="${scopePrefix}-num-${idx}">Number / Ref</label>
+              <input type="text" id="${scopePrefix}-num-${idx}" class="form-control form-control-sm" value="${escapeHtml(doc.number || '')}" data-doc-field="${scopePrefix}:${idx}:number" placeholder="Optional">
+            </div>
+            <div class="form-group">
+              <label for="${scopePrefix}-issue-${idx}">Issue Date</label>
+              <input type="date" id="${scopePrefix}-issue-${idx}" class="form-control form-control-sm" value="${escapeHtml(doc.issueDate || '')}" data-doc-field="${scopePrefix}:${idx}:issueDate">
+            </div>
+            <div class="form-group">
+              <label for="${scopePrefix}-exp-${idx}">Expiry Date</label>
+              <input type="date" id="${scopePrefix}-exp-${idx}" class="form-control form-control-sm" value="${escapeHtml(doc.expiryDate || '')}" data-doc-field="${scopePrefix}:${idx}:expiryDate">
+            </div>
+          </div>
+
+          <div class="doc-editor-attachment">
+            ${doc.attachment
+              ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="attachment-chip"><i data-lucide="paperclip"></i><span>${escapeHtml(doc.attachment.name)}</span> <span class="text-muted">(${escapeHtml(formatFileSize(doc.attachment.size))})</span></span>
+                  <button type="button" class="btn btn-ghost btn-sm" data-clear-attachment="${scopePrefix}:${idx}">Remove file</button>
+                </div>`
+              : `<span class="cell-sub">No file attached (optional PDF / JPG / PNG, max 300 KB)</span>`}
+            <label class="btn btn-secondary btn-sm file-btn-label" for="${scopePrefix}-file-${idx}">
+              <i data-lucide="upload"></i>
+              <span>${doc.attachment ? 'Replace File' : 'Attach File'}</span>
+              <input type="file" id="${scopePrefix}-file-${idx}" accept=".pdf,.png,.jpg,.jpeg,.webp,image/*,application/pdf" data-doc-file="${scopePrefix}:${idx}" hidden>
+            </label>
+          </div>
+        </div>`;
+      })
+      .join('');
+
+    refreshIcons();
+  }
+
+  function updateTruckInsLiveHint() {
+    const val = $('#truck-ins-expiry').value;
+    $('#truck-ins-live-status').innerHTML = val ? renderStatusBadge(getExpiryInfo(val)) : '';
+  }
+
+  function updateDriverLicLiveHint() {
+    const val = $('#driver-licence-expiry').value;
+    $('#driver-lic-live-status').innerHTML = val ? renderStatusBadge(getExpiryInfo(val)) : '';
+  }
+
+  function openTruckModal(truckId = null) {
+    const form = $('#truck-form');
+    form.reset();
+    $('#truck-form-error').hidden = true;
+
+    if (truckId) {
+      const truck = getTruckById(truckId);
+      if (!truck) return;
+      $('#truck-modal-title').textContent = `Edit Truck — ${truck.plate}`;
+      $('#truck-save-btn').innerHTML = `<i data-lucide="check"></i><span>Save Changes</span>`;
+      $('#truck-id').value = truck.id;
+      $('#truck-plate').value = truck.plate || '';
+      $('#truck-name').value = truck.name || '';
+      $('#truck-model').value = truck.model || '';
+      $('#truck-type').value = truck.type || 'Borewell Rig Truck';
+      $('#truck-notes').value = truck.notes || '';
+
+      $('#truck-ins-company').value = truck.insurance?.company || '';
+      $('#truck-ins-policy').value = truck.insurance?.policyNumber || '';
+      $('#truck-ins-agent').value = truck.insurance?.agentName || '';
+      $('#truck-ins-contact').value = truck.insurance?.agentContact || '';
+      $('#truck-ins-start').value = truck.insurance?.startDate || '';
+      $('#truck-ins-expiry').value = truck.insurance?.expiryDate || '';
+
+      state.tempTruckDocs = clone(truck.documents || createStandardDocs());
+      // Guarantee all 6 standard categories exist
+      STANDARD_DOC_TYPES.forEach((def) => {
+        if (!state.tempTruckDocs.some((d) => d.typeKey === def.key)) {
+          state.tempTruckDocs.push({
+            id: uid('doc'),
+            typeKey: def.key,
+            category: def.category,
+            name: def.label,
+            number: '',
+            issueDate: '',
+            expiryDate: '',
+            attachment: null,
+            isCustom: false
+          });
+        }
+      });
+    } else {
+      $('#truck-modal-title').textContent = 'Add New Truck';
+      $('#truck-save-btn').innerHTML = `<i data-lucide="check"></i><span>Save Truck</span>`;
+      $('#truck-id').value = '';
+      state.tempTruckDocs = createStandardDocs();
+    }
+
+    updateTruckInsLiveHint();
+    renderDocEditorList('truck-documents-form-list', state.tempTruckDocs, 'tdoc');
+    setTruckModalTab('info');
+    openModal('truck-modal');
+  }
+
+  function handleTruckFormSubmit(e) {
+    e.preventDefault();
+    const errBox = $('#truck-form-error');
+    const errText = $('#truck-form-error-text');
+    errBox.hidden = true;
+
+    const id = $('#truck-id').value;
+    const plate = $('#truck-plate').value.trim().toUpperCase();
+    const name = $('#truck-name').value.trim();
+
+    if (!plate || !name) {
+      setTruckModalTab('info');
+      errText.textContent = 'Registration Number Plate and Truck Name are required.';
+      errBox.hidden = false;
+      return;
+    }
+
+    const duplicate = state.data.trucks.find(
+      (t) => t.plate.toUpperCase() === plate && t.id !== id
+    );
+    if (duplicate) {
+      setTruckModalTab('info');
+      errText.textContent = `A truck with registration plate "${plate}" already exists.`;
+      errBox.hidden = false;
+      return;
+    }
+
+    const insurance = {
+      company: $('#truck-ins-company').value.trim(),
+      policyNumber: $('#truck-ins-policy').value.trim(),
+      agentName: $('#truck-ins-agent').value.trim(),
+      agentContact: $('#truck-ins-contact').value.trim(),
+      startDate: $('#truck-ins-start').value,
+      expiryDate: $('#truck-ins-expiry').value
+    };
+
+    const docs = clone(state.tempTruckDocs).map((d) => ({
+      ...d,
+      name: (d.name || d.category || 'Other Document').trim()
+    }));
+
+    const payload = {
+      id: id || uid('trk'),
+      plate,
+      name,
+      model: $('#truck-model').value.trim(),
+      type: $('#truck-type').value,
+      notes: $('#truck-notes').value.trim(),
+      createdAt: id ? getTruckById(id)?.createdAt || offsetDateISO(0) : offsetDateISO(0),
+      insurance,
+      documents: docs
+    };
+
+    syncInsuranceBetweenFieldsAndDocs(payload);
+
+    if (id) {
+      const idx = state.data.trucks.findIndex((t) => t.id === id);
+      if (idx !== -1) state.data.trucks[idx] = payload;
+      showToast(`Updated truck ${plate}.`);
+    } else {
+      state.data.trucks.unshift(payload);
+      showToast(`Added truck ${plate}.`);
+    }
+
+    if (saveData()) {
+      closeModal('truck-modal');
+      renderCurrentView();
+    }
+  }
+
+  /* Quick Update Documents Modal */
+  function openQuickDocsModal(truckId) {
+    const truck = getTruckById(truckId);
+    if (!truck) return;
+    $('#quick-docs-truck-id').value = truck.id;
+    $('#quick-docs-subtitle').textContent = `${truck.plate} — ${truck.name}`;
+    state.tempQuickDocs = clone(truck.documents || createStandardDocs());
+    renderDocEditorList('quick-docs-list', state.tempQuickDocs, 'qdoc');
+    openModal('quick-docs-modal');
+  }
+
+  function handleQuickDocsSubmit(e) {
+    e.preventDefault();
+    const truckId = $('#quick-docs-truck-id').value;
+    const truck = getTruckById(truckId);
+    if (!truck) return;
+
+    truck.documents = clone(state.tempQuickDocs).map((d) => ({
+      ...d,
+      name: (d.name || d.category || 'Other Document').trim()
+    }));
+
+    // Sync Insurance document changes back to truck.insurance summary
+    const insDoc = truck.documents.find((d) => d.typeKey === 'insurance');
+    if (insDoc) {
+      truck.insurance = truck.insurance || {};
+      truck.insurance.policyNumber = insDoc.number || truck.insurance.policyNumber || '';
+      truck.insurance.startDate = insDoc.issueDate || truck.insurance.startDate || '';
+      truck.insurance.expiryDate = insDoc.expiryDate || '';
+    }
+
+    if (saveData()) {
+      closeModal('quick-docs-modal');
+      renderCurrentView();
+      showToast(`Documents updated for ${truck.plate}.`);
+    }
+  }
+
+  function deleteTruck(truckId) {
+    const truck = getTruckById(truckId);
+    if (!truck) return;
+
+    openConfirm({
+      title: `Delete ${truck.plate}?`,
+      message: `This will permanently remove "${truck.name}" and all its associated documents. Any assigned drivers will be set to unassigned.`,
+      confirmText: 'Delete Truck',
+      isDanger: true,
+      onConfirm: () => {
+        state.data.trucks = state.data.trucks.filter((t) => t.id !== truckId);
+        state.data.drivers.forEach((d) => {
+          if (d.assignedTruckId === truckId) d.assignedTruckId = '';
+        });
+        saveData();
+        showToast(`Deleted truck ${truck.plate}.`, 'info');
+        if (state.currentView === 'truck-profile' && state.selectedTruckId === truckId) {
+          navigateTo('trucks');
+        } else {
+          renderCurrentView();
+        }
+      }
+    });
+  }
+
+  /* -------------------------------------------------------------------
+     DRIVER MODAL (ADD / EDIT)
+     ------------------------------------------------------------------- */
+  function openDriverModal(driverId = null) {
+    const form = $('#driver-form');
+    form.reset();
+    $('#driver-form-error').hidden = true;
+
+    // Populate Assigned Truck dropdown
+    const truckSel = $('#driver-truck');
+    truckSel.innerHTML =
+      `<option value="">Unassigned</option>` +
+      state.data.trucks
+        .map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.plate)} — ${escapeHtml(t.name)}</option>`)
+        .join('');
+
+    if (driverId) {
+      const driver = getDriverById(driverId);
+      if (!driver) return;
+      $('#driver-modal-title').textContent = `Edit Driver — ${driver.name}`;
+      $('#driver-save-btn').innerHTML = `<i data-lucide="check"></i><span>Save Changes</span>`;
+      $('#driver-id').value = driver.id;
+      $('#driver-name').value = driver.name || '';
+      $('#driver-phone').value = driver.phone || '';
+      $('#driver-licence-no').value = driver.licenceNumber || '';
+      $('#driver-licence-type').value = driver.licenceType || 'HMV / Transport';
+      $('#driver-licence-issue').value = driver.licenceIssueDate || '';
+      $('#driver-licence-expiry').value = driver.licenceExpiryDate || '';
+      $('#driver-truck').value = driver.assignedTruckId || '';
+      $('#driver-emergency').value = driver.emergencyContact || '';
+      $('#driver-address').value = driver.address || '';
+      $('#driver-notes').value = driver.notes || '';
+    } else {
+      $('#driver-modal-title').textContent = 'Add New Driver';
+      $('#driver-save-btn').innerHTML = `<i data-lucide="check"></i><span>Save Driver</span>`;
+      $('#driver-id').value = '';
+    }
+
+    updateDriverLicLiveHint();
+    openModal('driver-modal');
+  }
+
+  function handleDriverFormSubmit(e) {
+    e.preventDefault();
+    const errBox = $('#driver-form-error');
+    const errText = $('#driver-form-error-text');
+    errBox.hidden = true;
+
+    const id = $('#driver-id').value;
+    const name = $('#driver-name').value.trim();
+    const phone = $('#driver-phone').value.trim();
+    const licenceNumber = $('#driver-licence-no').value.trim().toUpperCase();
+
+    if (!name || !phone || !licenceNumber) {
+      errText.textContent = 'Driver Full Name, Phone Number, and Driving Licence Number are required.';
+      errBox.hidden = false;
+      return;
+    }
+
+    const payload = {
+      id: id || uid('drv'),
+      name,
+      phone,
+      licenceNumber,
+      licenceType: $('#driver-licence-type').value,
+      licenceIssueDate: $('#driver-licence-issue').value,
+      licenceExpiryDate: $('#driver-licence-expiry').value,
+      assignedTruckId: $('#driver-truck').value,
+      emergencyContact: $('#driver-emergency').value.trim(),
+      address: $('#driver-address').value.trim(),
+      notes: $('#driver-notes').value.trim(),
+      createdAt: id ? getDriverById(id)?.createdAt || offsetDateISO(0) : offsetDateISO(0)
+    };
+
+    if (id) {
+      const idx = state.data.drivers.findIndex((d) => d.id === id);
+      if (idx !== -1) state.data.drivers[idx] = payload;
+      showToast(`Updated driver ${name}.`);
+    } else {
+      state.data.drivers.unshift(payload);
+      showToast(`Added driver ${name}.`);
+    }
+
+    if (saveData()) {
+      closeModal('driver-modal');
+      renderCurrentView();
+    }
+  }
+
+  function deleteDriver(driverId) {
+    const driver = getDriverById(driverId);
+    if (!driver) return;
+
+    openConfirm({
+      title: `Delete ${driver.name}?`,
+      message: 'This will permanently remove the driver profile and driving licence record from the system.',
+      confirmText: 'Delete Driver',
+      isDanger: true,
+      onConfirm: () => {
+        state.data.drivers = state.data.drivers.filter((d) => d.id !== driverId);
+        saveData();
+        showToast(`Deleted driver ${driver.name}.`, 'info');
+        if (state.currentView === 'driver-profile' && state.selectedDriverId === driverId) {
+          navigateTo('drivers');
+        } else {
+          renderCurrentView();
+        }
+      }
+    });
+  }
+
+  /* -------------------------------------------------------------------
+     ATTACHMENT PREVIEW
+     ------------------------------------------------------------------- */
+  function openAttachmentPreview(truckId, docId) {
+    const truck = getTruckById(truckId);
+    if (!truck) return;
+    const doc = (truck.documents || []).find((d) => d.id === docId);
+    if (!doc || !doc.attachment) return;
+
+    const att = doc.attachment;
+    $('#preview-modal-title').textContent = doc.name;
+    $('#preview-modal-subtitle').textContent = `${truck.plate} · ${att.name} (${formatFileSize(att.size)})`;
+
+    const link = $('#preview-download-link');
+    link.href = att.dataUrl;
+    link.download = att.name;
+
+    const body = $('#preview-modal-body');
+    if ((att.type || '').startsWith('image/')) {
+      body.innerHTML = `<img src="${escapeHtml(att.dataUrl)}" alt="${escapeHtml(att.name)}">`;
+    } else if (att.type === 'application/pdf') {
+      body.innerHTML = `<iframe src="${escapeHtml(att.dataUrl)}" title="${escapeHtml(att.name)}"></iframe>`;
+    } else {
+      body.innerHTML = `<div class="empty-state">
+        <div class="empty-icon"><i data-lucide="file"></i></div>
+        <p class="empty-title">${escapeHtml(att.name)}</p>
+        <p class="empty-desc">Preview is not available for this file type. Click Download to view it.</p>
+      </div>`;
+    }
+
+    openModal('preview-modal');
+  }
+
+  /* -------------------------------------------------------------------
+     EXPORT & IMPORT (JSON / CSV)
+     ------------------------------------------------------------------- */
+  function downloadBlob(content, filename, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  }
+
+  function csvEscape(val) {
+    const str = val === null || val === undefined ? '' : String(val);
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  function exportJSONBackup() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      app: 'DSB Borewells Fleet Management System',
+      version: 1,
+      data: state.data
+    };
+    const dateStamp = toISODateLocal(getTodayLocal());
+    downloadBlob(JSON.stringify(payload, null, 2), `dsb-borewells-backup-${dateStamp}.json`, 'application/json');
+    showToast('JSON backup downloaded.');
+  }
+
+  function exportTrucksCSV() {
+    const headers = [
+      'Number Plate',
+      'Truck Name',
+      'Model',
+      'Vehicle Type',
+      'Insurance Company',
+      'Policy Number',
+      'Agent Name',
+      'Agent Contact',
+      'Insurance Start',
+      'Insurance Expiry',
+      'Days Remaining',
+      'Overall Status',
+      'Notes'
+    ];
+    const rows = state.data.trucks.map((t) => {
+      const ins = getExpiryInfo(t.insurance?.expiryDate);
+      const worst = getTruckWorstStatus(t);
+      return [
+        t.plate,
+        t.name,
+        t.model,
+        t.type,
+        t.insurance?.company,
+        t.insurance?.policyNumber,
+        t.insurance?.agentName,
+        t.insurance?.agentContact,
+        t.insurance?.startDate,
+        t.insurance?.expiryDate,
+        ins.daysLeft ?? '',
+        STATUS_META[worst.status].label,
+        t.notes
+      ]
+        .map(csvEscape)
+        .join(',');
+    });
+    const dateStamp = toISODateLocal(getTodayLocal());
+    downloadBlob([headers.join(','), ...rows].join('\r\n'), `dsb-trucks-${dateStamp}.csv`, 'text/csv;charset=utf-8;');
+    showToast('Trucks CSV exported.');
+  }
+
+  function exportDriversCSV() {
+    const headers = [
+      'Driver Name',
+      'Phone',
+      'Licence Number',
+      'Licence Type',
+      'Issue Date',
+      'Expiry Date',
+      'Days Remaining',
+      'Licence Status',
+      'Assigned Truck',
+      'Emergency Contact',
+      'Address',
+      'Notes'
+    ];
+    const rows = state.data.drivers.map((d) => {
+      const lic = getExpiryInfo(d.licenceExpiryDate);
+      const truck = getTruckById(d.assignedTruckId);
+      return [
+        d.name,
+        d.phone,
+        d.licenceNumber,
+        d.licenceType,
+        d.licenceIssueDate,
+        d.licenceExpiryDate,
+        lic.daysLeft ?? '',
+        STATUS_META[lic.status].label,
+        truck ? `${truck.plate} (${truck.name})` : 'Unassigned',
+        d.emergencyContact,
+        d.address,
+        d.notes
+      ]
+        .map(csvEscape)
+        .join(',');
+    });
+    const dateStamp = toISODateLocal(getTodayLocal());
+    downloadBlob([headers.join(','), ...rows].join('\r\n'), `dsb-drivers-${dateStamp}.csv`, 'text/csv;charset=utf-8;');
+    showToast('Drivers CSV exported.');
+  }
+
+  function exportDocumentsCSV(items, filenamePrefix = 'dsb-documents') {
+    const headers = [
+      'Document Name',
+      'Category',
+      'Owner Type',
+      'Owner',
+      'Reference Number',
+      'Issue Date',
+      'Expiry Date',
+      'Days Remaining',
+      'Status'
+    ];
+    const rows = items.map((item) =>
+      [
+        item.name,
+        item.category,
+        item.ownerType,
+        item.ownerLabel,
+        item.number,
+        item.issueDate,
+        item.expiryDate,
+        item.expiry.daysLeft ?? '',
+        STATUS_META[item.expiry.status].label
+      ]
+        .map(csvEscape)
+        .join(',')
+    );
+    const dateStamp = toISODateLocal(getTodayLocal());
+    downloadBlob([headers.join(','), ...rows].join('\r\n'), `${filenamePrefix}-${dateStamp}.csv`, 'text/csv;charset=utf-8;');
+    showToast('Documents CSV exported.');
+  }
+
+  function handleJSONImport(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const candidate = parsed?.data && Array.isArray(parsed.data.trucks) ? parsed.data : parsed;
+        if (!candidate || !Array.isArray(candidate.trucks) || !Array.isArray(candidate.drivers)) {
+          throw new Error('Invalid backup structure.');
+        }
+
+        openConfirm({
+          title: 'Restore Backup Data?',
+          message: `This will replace current records with ${candidate.trucks.length} truck(s) and ${candidate.drivers.length} driver(s) from "${file.name}".`,
+          confirmText: 'Restore Backup',
+          isDanger: false,
+          onConfirm: () => {
+            state.data = {
+              companyName: candidate.companyName || 'DSB BOREWELLS',
+              trucks: candidate.trucks,
+              drivers: candidate.drivers
+            };
+            saveData();
+            renderCurrentView();
+            showToast('Backup restored successfully.');
+          }
+        });
+      } catch (err) {
+        showToast('Invalid JSON backup file. Please select a valid export.', 'error');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  /* -------------------------------------------------------------------
+     LOGIN & LOGOUT FLOW
+     ------------------------------------------------------------------- */
+  function showAppView() {
+    $('#login-view').hidden = true;
+    $('#app-view').hidden = false;
+    syncBranding();
+    navigateTo('dashboard');
+  }
+
+  let loginSuccessTimer = null;
+
+  function setLoginMood(mood) {
+    const face = $('#login-mood-face');
+    if (!face) return;
+    face.classList.remove('is-idle', 'is-happy', 'is-sad');
+    // Force reflow so repeating the same animation replays cleanly on consecutive attempts
+    void face.offsetWidth;
+    face.classList.add(`is-${mood}`);
+  }
+
+  function resetLoginFeedback() {
+    $('#login-error').hidden = true;
+    $('#login-success').hidden = true;
+    $('#login-userid').classList.remove('is-error');
+    $('#login-password').classList.remove('is-error');
+    $('#login-form').classList.remove('is-shaking');
+    const btn = $('#login-submit-btn');
+    btn.classList.remove('btn-login-success');
+    btn.disabled = false;
+    btn.innerHTML = `<span>Sign in</span><i data-lucide="arrow-right"></i>`;
+    setLoginMood('idle');
+    refreshIcons();
+  }
+
+  function showLoginView() {
+    if (loginSuccessTimer) {
+      clearTimeout(loginSuccessTimer);
+      loginSuccessTimer = null;
+    }
+    $('#app-view').hidden = true;
+    $('#login-view').hidden = false;
+    $('#login-form').reset();
+    $('#login-remember').checked = true;
+    $('#login-password').type = 'password';
+    $('#toggle-password-btn').setAttribute('aria-label', 'Show password');
+    $('#toggle-password-btn').setAttribute('aria-pressed', 'false');
+    $('#toggle-password-btn').innerHTML = `<i data-lucide="eye"></i>`;
+    resetLoginFeedback();
+    setTimeout(() => $('#login-userid').focus(), 40);
+  }
+
+  /* -------------------------------------------------------------------
+     EVENT LISTENERS
+     ------------------------------------------------------------------- */
+  function bindEvents() {
+    // Login form
+    $('#login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (loginSuccessTimer) return;
+
+      const userId = $('#login-userid').value.trim();
+      const password = $('#login-password').value;
+      const remember = $('#login-remember').checked;
+      const errBox = $('#login-error');
+      const okBox = $('#login-success');
+      const btn = $('#login-submit-btn');
+
+      if (userId === DEMO_CREDENTIALS.userId && password === DEMO_CREDENTIALS.password) {
+        errBox.hidden = true;
+        $('#login-userid').classList.remove('is-error');
+        $('#login-password').classList.remove('is-error');
+        $('#login-form').classList.remove('is-shaking');
+
+        okBox.hidden = false;
+        setLoginMood('happy');
+        btn.disabled = true;
+        btn.classList.add('btn-login-success');
+        btn.innerHTML = `<i data-lucide="check-circle-2"></i><span>Verified! Opening dashboard…</span>`;
+        refreshIcons();
+
+        setAuthenticated(remember);
+        loginSuccessTimer = setTimeout(() => {
+          loginSuccessTimer = null;
+          showAppView();
+          showToast(`Welcome back, ${userId}.`);
+        }, 1050);
+      } else {
+        okBox.hidden = true;
+        $('#login-error-text').textContent = 'Invalid User ID or password. Please try again.';
+        errBox.hidden = false;
+        $('#login-userid').classList.add('is-error');
+        $('#login-password').classList.add('is-error');
+
+        const form = $('#login-form');
+        form.classList.remove('is-shaking');
+        void form.offsetWidth;
+        form.classList.add('is-shaking');
+
+        setLoginMood('sad');
+        $('#login-password').value = '';
+        $('#login-password').focus();
+      }
+    });
+
+    // Clear error mood smoothly as user starts retyping
+    ['#login-userid', '#login-password'].forEach((sel) => {
+      $(sel).addEventListener('input', () => {
+        if (!$('#login-error').hidden) {
+          resetLoginFeedback();
+        }
+      });
+    });
+
+    // Show/hide password
+    $('#toggle-password-btn').addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      const pwd = $('#login-password');
+      const showing = pwd.type === 'text';
+      pwd.type = showing ? 'password' : 'text';
+      btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+      btn.setAttribute('aria-pressed', String(!showing));
+      btn.innerHTML = `<i data-lucide="${showing ? 'eye' : 'eye-off'}"></i>`;
+      refreshIcons();
+    });
+
+    // Logout
+    $('#logout-btn').addEventListener('click', () => {
+      clearAuth();
+      closeMobileSidebar();
+      showLoginView();
+      showToast('Signed out successfully.', 'info');
+    });
+
+    // Mobile sidebar controls
+    $('#mobile-menu-btn').addEventListener('click', openMobileSidebar);
+    $('#sidebar-close-btn').addEventListener('click', closeMobileSidebar);
+    $('#sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+
+    // Theme toggle in topbar
+    $('#theme-toggle-btn').addEventListener('click', () => {
+      const current = document.documentElement.getAttribute('data-theme') || 'light';
+      applyTheme(current === 'dark' ? 'light' : 'dark');
+    });
+
+    // Global Search input
+    const globalSearch = $('#global-search-input');
+    globalSearch.addEventListener('input', (e) => handleGlobalSearch(e.target.value));
+    globalSearch.addEventListener('focus', (e) => {
+      if (e.target.value.trim()) handleGlobalSearch(e.target.value);
+    });
+
+    // Keyboard shortcuts: '/' focuses global search, 'Escape' closes modals/dropdowns
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && !isTypingTarget(e.target) && !$('#app-view').hidden) {
+        const anyModal = $$('.modal-overlay').some((m) => !m.hidden);
+        if (!anyModal) {
+          e.preventDefault();
+          globalSearch.focus();
+        }
+      }
+      if (e.key === 'Escape') {
+        const openModals = $$('.modal-overlay').filter((m) => !m.hidden);
+        if (openModals.length) {
+          closeModal(openModals[openModals.length - 1].id);
+          return;
+        }
+        if (!$('#global-search-results').hidden) {
+          $('#global-search-results').hidden = true;
+        }
+        closeMobileSidebar();
+      }
+    });
+
+    // Close global search dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.global-search-wrap')) {
+        $('#global-search-results').hidden = true;
+      }
+    });
+
+    // Delegated clicks across app
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+
+      // Close modal buttons & overlay backdrop
+      const closeBtn = target.closest('[data-close-modal]');
+      if (closeBtn) {
+        closeModal(closeBtn.getAttribute('data-close-modal'));
+        return;
+      }
+      if (target.classList.contains('modal-overlay')) {
+        closeModal(target.id);
+        return;
+      }
+
+      // Navigation buttons
+      const navEl = target.closest('[data-nav]');
+      if (navEl) {
+        e.preventDefault();
+        const dest = navEl.getAttribute('data-nav');
+        navigateTo(dest);
+        return;
+      }
+
+      // Quick actions
+      const actionEl = target.closest('[data-action]');
+      if (actionEl) {
+        const action = actionEl.getAttribute('data-action');
+        if (action === 'open-add-truck') openTruckModal(null);
+        if (action === 'open-add-driver') openDriverModal(null);
+        return;
+      }
+
+      // Dashboard KPI navigation
+      const kpi = target.closest('[data-kpi-nav]');
+      if (kpi) {
+        const key = kpi.getAttribute('data-kpi-nav');
+        if (key === 'trucks') navigateTo('trucks', { trucksStatus: 'all' });
+        if (key === 'drivers') navigateTo('drivers', { driversStatus: 'all' });
+        if (key === 'insurance') navigateTo('documents', { docsType: 'Insurance', docsStatus: 'all' });
+        if (key === 'expiring') navigateTo('documents', { docsStatus: 'warning', docsType: 'all', docsTruck: 'all', docsDriver: 'all' });
+        if (key === 'expired') navigateTo('documents', { docsStatus: 'expired', docsType: 'all', docsTruck: 'all', docsDriver: 'all' });
+        return;
+      }
+
+      // Global search result clicks
+      const sTruck = target.closest('[data-search-truck]');
+      if (sTruck) {
+        $('#global-search-results').hidden = true;
+        globalSearch.value = '';
+        navigateTo('truck-profile', { truckId: sTruck.getAttribute('data-search-truck') });
+        return;
+      }
+      const sDriver = target.closest('[data-search-driver]');
+      if (sDriver) {
+        $('#global-search-results').hidden = true;
+        globalSearch.value = '';
+        navigateTo('driver-profile', { driverId: sDriver.getAttribute('data-search-driver') });
+        return;
+      }
+
+      // Theme buttons in Settings
+      const themeSet = target.closest('[data-theme-set]');
+      if (themeSet) {
+        applyTheme(themeSet.getAttribute('data-theme-set'));
+        return;
+      }
+
+      // Trucks view toggle (Table vs Cards)
+      const viewToggle = target.closest('[data-truck-view]');
+      if (viewToggle) {
+        state.truckViewMode = viewToggle.getAttribute('data-truck-view');
+        renderTrucksView();
+        refreshIcons();
+        return;
+      }
+
+      // Truck modal tabs
+      const tabBtn = target.closest('[data-truck-tab]');
+      if (tabBtn) {
+        setTruckModalTab(tabBtn.getAttribute('data-truck-tab'));
+        return;
+      }
+
+      // Document summary filter chips
+      const docChip = target.closest('[data-doc-chip]');
+      if (docChip) {
+        state.filters.docsStatus = docChip.getAttribute('data-doc-chip');
+        renderDocumentsView();
+        refreshIcons();
+        return;
+      }
+
+      // Preview attachment
+      const previewBtn = target.closest('[data-preview-attachment]');
+      if (previewBtn) {
+        e.stopPropagation();
+        const [ownerId, docId] = previewBtn.getAttribute('data-preview-attachment').split(':');
+        openAttachmentPreview(ownerId, docId);
+        return;
+      }
+
+      // Remove custom doc row
+      const rmDoc = target.closest('[data-remove-doc]');
+      if (rmDoc) {
+        const [scope, idxStr] = rmDoc.getAttribute('data-remove-doc').split(':');
+        const idx = Number(idxStr);
+        if (scope === 'tdoc') {
+          state.tempTruckDocs.splice(idx, 1);
+          renderDocEditorList('truck-documents-form-list', state.tempTruckDocs, 'tdoc');
+        } else {
+          state.tempQuickDocs.splice(idx, 1);
+          renderDocEditorList('quick-docs-list', state.tempQuickDocs, 'qdoc');
+        }
+        return;
+      }
+
+      // Clear attachment in editor
+      const clrAtt = target.closest('[data-clear-attachment]');
+      if (clrAtt) {
+        const [scope, idxStr] = clrAtt.getAttribute('data-clear-attachment').split(':');
+        const idx = Number(idxStr);
+        if (scope === 'tdoc' && state.tempTruckDocs[idx]) {
+          state.tempTruckDocs[idx].attachment = null;
+          renderDocEditorList('truck-documents-form-list', state.tempTruckDocs, 'tdoc');
+        } else if (scope === 'qdoc' && state.tempQuickDocs[idx]) {
+          state.tempQuickDocs[idx].attachment = null;
+          renderDocEditorList('quick-docs-list', state.tempQuickDocs, 'qdoc');
+        }
+        return;
+      }
+
+      // CRUD action buttons on trucks/drivers
+      const quickDocsBtn = target.closest('[data-quick-docs]');
+      if (quickDocsBtn) {
+        e.stopPropagation();
+        openQuickDocsModal(quickDocsBtn.getAttribute('data-quick-docs'));
+        return;
+      }
+      const editTruckBtn = target.closest('[data-edit-truck]');
+      if (editTruckBtn) {
+        e.stopPropagation();
+        openTruckModal(editTruckBtn.getAttribute('data-edit-truck'));
+        return;
+      }
+      const delTruckBtn = target.closest('[data-delete-truck]');
+      if (delTruckBtn) {
+        e.stopPropagation();
+        deleteTruck(delTruckBtn.getAttribute('data-delete-truck'));
+        return;
+      }
+      const editDriverBtn = target.closest('[data-edit-driver]');
+      if (editDriverBtn) {
+        e.stopPropagation();
+        openDriverModal(editDriverBtn.getAttribute('data-edit-driver'));
+        return;
+      }
+      const delDriverBtn = target.closest('[data-delete-driver]');
+      if (delDriverBtn) {
+        e.stopPropagation();
+        deleteDriver(delDriverBtn.getAttribute('data-delete-driver'));
+        return;
+      }
+      const unassignBtn = target.closest('[data-unassign-driver]');
+      if (unassignBtn) {
+        const drv = getDriverById(unassignBtn.getAttribute('data-unassign-driver'));
+        if (drv) {
+          drv.assignedTruckId = '';
+          saveData();
+          renderCurrentView();
+          showToast(`Unassigned ${drv.name}.`, 'info');
+        }
+        return;
+      }
+
+      // Inline assign on Truck Profile
+      if (target.closest('#profile-assign-driver-btn')) {
+        const btn = target.closest('#profile-assign-driver-btn');
+        const sel = $('#profile-assign-driver-select');
+        const driverId = sel?.value;
+        const truckId = btn.getAttribute('data-truck-id');
+        if (!driverId) return;
+        const drv = getDriverById(driverId);
+        if (drv) {
+          drv.assignedTruckId = truckId;
+          saveData();
+          renderCurrentView();
+          showToast(`Assigned ${drv.name} to this truck.`);
+        }
+        return;
+      }
+
+      // Inline assign on Driver Profile
+      if (target.closest('#driver-profile-assign-btn')) {
+        const btn = target.closest('#driver-profile-assign-btn');
+        const sel = $('#driver-profile-truck-select');
+        const drv = getDriverById(btn.getAttribute('data-driver-id'));
+        if (drv) {
+          drv.assignedTruckId = sel?.value || '';
+          saveData();
+          renderCurrentView();
+          showToast(drv.assignedTruckId ? 'Truck assignment updated.' : 'Driver set to unassigned.');
+        }
+        return;
+      }
+
+      // Stop propagation guard for table action cells
+      if (target.closest('[data-stop-prop]') && !target.closest('[data-open-truck]') && !target.closest('[data-open-driver]')) {
+        return;
+      }
+
+      // Open Truck / Driver Profile
+      const openTruckEl = target.closest('[data-open-truck]');
+      if (openTruckEl) {
+        navigateTo('truck-profile', { truckId: openTruckEl.getAttribute('data-open-truck') });
+        return;
+      }
+      const openDriverEl = target.closest('[data-open-driver]');
+      if (openDriverEl) {
+        navigateTo('driver-profile', { driverId: openDriverEl.getAttribute('data-open-driver') });
+        return;
+      }
+    });
+
+    // Truck Modal Prev / Next tab buttons
+    $('#truck-prev-tab-btn').addEventListener('click', () => {
+      const order = ['info', 'insurance', 'documents'];
+      const idx = order.indexOf(state.activeTruckModalTab);
+      if (idx > 0) setTruckModalTab(order[idx - 1]);
+    });
+    $('#truck-next-tab-btn').addEventListener('click', () => {
+      const order = ['info', 'insurance', 'documents'];
+      const idx = order.indexOf(state.activeTruckModalTab);
+      if (idx < order.length - 1) setTruckModalTab(order[idx + 1]);
+    });
+
+    // Sync Insurance dates inside Truck Modal to the Insurance doc editor row
+    $('#truck-ins-expiry').addEventListener('input', () => {
+      updateTruckInsLiveHint();
+      const insDoc = state.tempTruckDocs.find((d) => d.typeKey === 'insurance');
+      if (insDoc) {
+        insDoc.expiryDate = $('#truck-ins-expiry').value;
+        const idx = state.tempTruckDocs.indexOf(insDoc);
+        const expEl = $(`#tdoc-exp-${idx}`);
+        const badgeEl = $(`[data-live-badge="tdoc-${idx}"]`);
+        if (expEl) expEl.value = insDoc.expiryDate;
+        if (badgeEl) badgeEl.innerHTML = renderStatusBadge(getExpiryInfo(insDoc.expiryDate));
+      }
+    });
+    $('#truck-ins-start').addEventListener('input', () => {
+      const insDoc = state.tempTruckDocs.find((d) => d.typeKey === 'insurance');
+      if (insDoc) {
+        insDoc.issueDate = $('#truck-ins-start').value;
+        const idx = state.tempTruckDocs.indexOf(insDoc);
+        const el = $(`#tdoc-issue-${idx}`);
+        if (el) el.value = insDoc.issueDate;
+      }
+    });
+    $('#truck-ins-policy').addEventListener('input', () => {
+      const insDoc = state.tempTruckDocs.find((d) => d.typeKey === 'insurance');
+      if (insDoc) {
+        insDoc.number = $('#truck-ins-policy').value;
+        const idx = state.tempTruckDocs.indexOf(insDoc);
+        const el = $(`#tdoc-num-${idx}`);
+        if (el) el.value = insDoc.number;
+      }
+    });
+
+    $('#driver-licence-expiry').addEventListener('input', updateDriverLicLiveHint);
+
+    // Add custom "Other Document" buttons
+    $('#add-custom-doc-btn').addEventListener('click', () => {
+      state.tempTruckDocs.push({
+        id: uid('doc'),
+        typeKey: 'other',
+        category: 'Other Document',
+        name: 'Other Document',
+        number: '',
+        issueDate: '',
+        expiryDate: '',
+        attachment: null,
+        isCustom: true
+      });
+      renderDocEditorList('truck-documents-form-list', state.tempTruckDocs, 'tdoc');
+    });
+
+    $('#quick-add-custom-doc-btn').addEventListener('click', () => {
+      state.tempQuickDocs.push({
+        id: uid('doc'),
+        typeKey: 'other',
+        category: 'Other Document',
+        name: 'Other Document',
+        number: '',
+        issueDate: '',
+        expiryDate: '',
+        attachment: null,
+        isCustom: true
+      });
+      renderDocEditorList('quick-docs-list', state.tempQuickDocs, 'qdoc');
+    });
+
+    // Live updates for document editor inputs (both Truck Modal & Quick Docs Modal)
+    document.addEventListener('input', (e) => {
+      const field = e.target.getAttribute('data-doc-field');
+      if (!field) return;
+      const [scope, idxStr, prop] = field.split(':');
+      const idx = Number(idxStr);
+      const arr = scope === 'tdoc' ? state.tempTruckDocs : state.tempQuickDocs;
+      const doc = arr[idx];
+      if (!doc) return;
+
+      doc[prop] = e.target.value;
+
+      if (prop === 'expiryDate') {
+        const badgeEl = $(`[data-live-badge="${scope}-${idx}"]`);
+        if (badgeEl) badgeEl.innerHTML = renderStatusBadge(getExpiryInfo(doc.expiryDate));
+        if (scope === 'tdoc' && doc.typeKey === 'insurance') {
+          $('#truck-ins-expiry').value = doc.expiryDate;
+          updateTruckInsLiveHint();
+        }
+      }
+      if (scope === 'tdoc' && doc.typeKey === 'insurance') {
+        if (prop === 'issueDate') $('#truck-ins-start').value = doc.issueDate;
+        if (prop === 'number') $('#truck-ins-policy').value = doc.number;
+      }
+    });
+
+    // File attachment upload handler inside document editors
+    document.addEventListener('change', (e) => {
+      const fileAttr = e.target.getAttribute('data-doc-file');
+      if (fileAttr) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          showToast('File too large. Max size is 300 KB for LocalStorage attachments.', 'warning');
+          e.target.value = '';
+          return;
+        }
+        const [scope, idxStr] = fileAttr.split(':');
+        const idx = Number(idxStr);
+        const reader = new FileReader();
+        reader.onload = () => {
+          const arr = scope === 'tdoc' ? state.tempTruckDocs : state.tempQuickDocs;
+          if (!arr[idx]) return;
+          arr[idx].attachment = {
+            name: file.name,
+            type: file.type || 'application/octet-stream',
+            size: file.size,
+            dataUrl: String(reader.result)
+          };
+          renderDocEditorList(
+            scope === 'tdoc' ? 'truck-documents-form-list' : 'quick-docs-list',
+            arr,
+            scope
+          );
+          showToast(`Attached ${file.name}.`);
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+
+      if (e.target.id === 'import-json-input') {
+        handleJSONImport(e.target.files?.[0]);
+        e.target.value = '';
+      }
+    });
+
+    // Forms submit
+    $('#truck-form').addEventListener('submit', handleTruckFormSubmit);
+    $('#quick-docs-form').addEventListener('submit', handleQuickDocsSubmit);
+    $('#driver-form').addEventListener('submit', handleDriverFormSubmit);
+
+    // Confirmation modal buttons
+    $('#confirm-cancel-btn').addEventListener('click', () => {
+      state.confirmCallback = null;
+      closeModal('confirm-modal');
+    });
+    $('#confirm-ok-btn').addEventListener('click', () => {
+      const cb = state.confirmCallback;
+      state.confirmCallback = null;
+      closeModal('confirm-modal');
+      if (typeof cb === 'function') cb();
+    });
+
+    // Trucks filters
+    $('#trucks-search').addEventListener('input', (e) => {
+      state.filters.trucksSearch = e.target.value;
+      renderTrucksView();
+      refreshIcons();
+    });
+    $('#trucks-status-filter').addEventListener('change', (e) => {
+      state.filters.trucksStatus = e.target.value;
+      renderTrucksView();
+      refreshIcons();
+    });
+    $('#trucks-sort').addEventListener('change', (e) => {
+      state.filters.trucksSort = e.target.value;
+      renderTrucksView();
+      refreshIcons();
+    });
+
+    // Drivers filters
+    $('#drivers-search').addEventListener('input', (e) => {
+      state.filters.driversSearch = e.target.value;
+      renderDriversView();
+      refreshIcons();
+    });
+    $('#drivers-status-filter').addEventListener('change', (e) => {
+      state.filters.driversStatus = e.target.value;
+      renderDriversView();
+      refreshIcons();
+    });
+    $('#drivers-assigned-filter').addEventListener('change', (e) => {
+      state.filters.driversAssigned = e.target.value;
+      renderDriversView();
+      refreshIcons();
+    });
+    $('#drivers-sort').addEventListener('change', (e) => {
+      state.filters.driversSort = e.target.value;
+      renderDriversView();
+      refreshIcons();
+    });
+
+    // Documents filters
+    $('#docs-search').addEventListener('input', (e) => {
+      state.filters.docsSearch = e.target.value;
+      renderDocumentsView();
+      refreshIcons();
+    });
+    $('#docs-truck-filter').addEventListener('change', (e) => {
+      state.filters.docsTruck = e.target.value;
+      if (e.target.value !== 'all') state.filters.docsDriver = 'all';
+      renderDocumentsView();
+      refreshIcons();
+    });
+    $('#docs-driver-filter').addEventListener('change', (e) => {
+      state.filters.docsDriver = e.target.value;
+      if (e.target.value !== 'all') state.filters.docsTruck = 'all';
+      renderDocumentsView();
+      refreshIcons();
+    });
+    $('#docs-type-filter').addEventListener('change', (e) => {
+      state.filters.docsType = e.target.value;
+      renderDocumentsView();
+      refreshIcons();
+    });
+    $('#docs-status-filter').addEventListener('change', (e) => {
+      state.filters.docsStatus = e.target.value;
+      renderDocumentsView();
+      refreshIcons();
+    });
+    $('#docs-sort').addEventListener('change', (e) => {
+      state.filters.docsSort = e.target.value;
+      renderDocumentsView();
+      refreshIcons();
+    });
+    $('#docs-clear-filters-btn').addEventListener('click', () => {
+      state.filters.docsSearch = '';
+      state.filters.docsTruck = 'all';
+      state.filters.docsDriver = 'all';
+      state.filters.docsType = 'all';
+      state.filters.docsStatus = 'all';
+      state.filters.docsSort = 'expiry-asc';
+      renderDocumentsView();
+      refreshIcons();
+    });
+
+    // Exports
+    $('#export-docs-csv-btn').addEventListener('click', () => {
+      exportDocumentsCSV(getFilteredSortedDocuments(), 'dsb-documents-filtered');
+    });
+    $('#export-json-btn').addEventListener('click', exportJSONBackup);
+    $('#export-trucks-csv-btn').addEventListener('click', exportTrucksCSV);
+    $('#export-drivers-csv-btn').addEventListener('click', exportDriversCSV);
+    $('#export-all-docs-csv-btn').addEventListener('click', () => {
+      exportDocumentsCSV(getAllUnifiedDocuments(), 'dsb-all-documents');
+    });
+
+    // Settings company name
+    $('#settings-company-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = $('#settings-company-name').value.trim();
+      if (!val) return;
+      state.data.companyName = val;
+      saveData();
+      syncBranding();
+      renderBreadcrumb();
+      showToast('Company display name updated.');
+    });
+
+    // Restore Sample Data
+    $('#load-demo-data-btn').addEventListener('click', () => {
+      openConfirm({
+        title: 'Restore Sample Demo Data?',
+        message: 'This will replace your current trucks and drivers with the default 5 sample trucks and 5 sample drivers.',
+        confirmText: 'Restore Sample Data',
+        isDanger: false,
+        onConfirm: () => {
+          const companyName = state.data.companyName;
+          state.data = buildSampleData();
+          state.data.companyName = companyName || 'DSB BOREWELLS';
+          saveData();
+          renderCurrentView();
+          showToast('Sample demo data restored.');
+        }
+      });
+    });
+
+    // Clear All Data
+    $('#clear-all-data-btn').addEventListener('click', () => {
+      openConfirm({
+        title: 'Clear All Fleet Data?',
+        message: 'This will permanently delete every truck, driver, and document stored in your browser. Export a JSON backup first if needed.',
+        confirmText: 'Clear All Data',
+        isDanger: true,
+        onConfirm: () => {
+          state.data.trucks = [];
+          state.data.drivers = [];
+          saveData();
+          renderCurrentView();
+          showToast('All trucks and drivers removed.', 'info');
+        }
+      });
+    });
+  }
+
+  function isTypingTarget(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+
+  /* -------------------------------------------------------------------
+     INITIALIZATION
+     ------------------------------------------------------------------- */
+  function init() {
+    loadTheme();
+    loadData();
+    syncBranding();
+    bindEvents();
+    refreshIcons();
+
+    if (isAuthenticated()) {
+      showAppView();
+    } else {
+      showLoginView();
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

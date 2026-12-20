@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="DSB BOREWELLS internal fleet management dashboard for trucks, drivers, insurance policies, vehicle documents, and automated expiry tracking.">
+  <title>DSB BOREWELLS — Vehicle &amp; Driver Management System</title>
+  <link rel="icon" type="image/png" href="assets/images/favicon.png">
+  <link rel="apple-touch-icon" href="assets/images/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Accessible skip link -->
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- =========================
+       LOGIN VIEW
+       ========================= -->
+  <main id="login-view" class="login-page" aria-label="Sign in to DSB Borewells">
+    <section class="login-shell">
+      <!-- Brand / Showcase Panel -->
+      <aside class="login-brand-panel" aria-hidden="false">
+        <div class="login-brand-top">
+          <div class="brand-lockup">
+            <span class="brand-logo-box brand-logo-box-lg">
+              <img src="assets/images/dsb-icon.png" alt="DSB Borewells logo" class="brand-logo-img" width="26" height="26">
+            </span>
+            <div>
+              <p class="brand-name" data-brand-name>DSB BOREWELLS</p>
+              <p class="brand-subtitle">Fleet Management Console</p>
+            </div>
+          </div>
+          <span class="badge-pill-subtle">Internal Operations</span>
+        </div>
+
+        <div class="login-brand-body">
+          <h1 class="login-hero-title">Precision tracking for every rig, driver, and renewal.</h1>
+          <p class="login-hero-copy">
+            Centralize insurance policies, permits, fitness certificates, road tax records, and driving licences with real-time expiry countdowns.
+          </p>
+
+          <ul class="login-feature-list">
+            <li>
+              <span class="feature-icon"><i data-lucide="shield-check"></i></span>
+              <div>
+                <strong>Automated Expiry Engine</strong>
+                <span>Live countdowns and color-coded renewal alerts.</span>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon feature-icon-logo"><img src="assets/images/dsb-icon.png" alt="" class="app-icon-img app-icon-invert" width="20" height="20"></span>
+              <div>
+                <strong>Complete Rig Profiles</strong>
+                <span>All 7 compliance document categories per vehicle.</span>
+              </div>
+            </li>
+            <li>
+              <span class="feature-icon"><i data-lucide="database"></i></span>
+              <div>
+                <strong>Instant Local Persistence</strong>
+                <span>Zero-latency edits with JSON &amp; CSV backup tools.</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <footer class="login-brand-footer">
+          <span class="status-dot-live" aria-hidden="true"></span>
+          <span>Offline-ready browser storage active</span>
+        </footer>
+      </aside>
+
+      <!-- Login Form Card -->
+      <section class="login-form-panel" aria-labelledby="login-heading">
+        <div class="login-card">
+          <div class="login-mobile-brand">
+            <span class="brand-logo-box">
+              <img src="assets/images/dsb-icon.png" alt="DSB Borewells logo" class="brand-logo-img" width="22" height="22">
+            </span>
+            <div>
+              <p class="brand-name-dark" data-brand-name>DSB BOREWELLS</p>
+              <p class="brand-subtitle-dark">Vehicle &amp; Driver Management</p>
+            </div>
+          </div>
+
+          <header class="login-card-header login-header-with-mood">
+            <div class="login-header-copy">
+              <h2 id="login-heading">Sign in to dashboard</h2>
+              <p>Enter your operations credentials to access the fleet console.</p>
+            </div>
+            <div id="login-mood-face" class="login-mood-face is-idle" aria-hidden="true">
+              <span class="mood-ring"></span>
+              <!-- Sparkles shown on happy state -->
+              <svg class="mood-sparkles" viewBox="0 0 80 80" fill="none">
+                <path class="sparkle s1" d="M12 18L13.8 13.5L15.6 18L20 19.8L15.6 21.6L13.8 26L12 21.6L7.6 19.8Z" fill="currentColor"/>
+                <path class="sparkle s2" d="M67 14L68.4 10.5L69.8 14L73.2 15.4L69.8 16.8L68.4 20.2L67 16.8L63.6 15.4Z" fill="currentColor"/>
+                <path class="sparkle s3" d="M70 58L71.2 55L72.4 58L75.4 59.2L72.4 60.4L71.2 63.4L70 60.4L67 59.2Z" fill="currentColor"/>
+              </svg>
+              <!-- Expressive SVG Face -->
+              <svg class="mood-svg" viewBox="0 0 64 64" fill="none">
+                <circle class="face-bg" cx="32" cy="32" r="26" stroke-width="2.5"/>
+                <!-- Blushing cheeks (happy) -->
+                <ellipse class="face-blush" cx="19" cy="37" rx="4.5" ry="2.6"/>
+                <ellipse class="face-blush" cx="45" cy="37" rx="4.5" ry="2.6"/>
+                <!-- Eyebrows (sad) -->
+                <path class="face-brow brow-left" d="M18 22.5L25.5 20" stroke-width="2.4" stroke-linecap="round"/>
+                <path class="face-brow brow-right" d="M46 22.5L38.5 20" stroke-width="2.4" stroke-linecap="round"/>
+                <!-- Idle / Sad eyes -->
+                <g class="eyes-normal">
+                  <circle class="face-eye" cx="23" cy="28" r="2.8"/>
+                  <circle class="face-eye" cx="41" cy="28" r="2.8"/>
+                </g>
+                <!-- Happy crescent eyes -->
+                <g class="eyes-happy">
+                  <path d="M19 29C20.2 25.2 25.8 25.2 27 29" stroke-width="2.8" stroke-linecap="round"/>
+                  <path d="M37 29C38.2 25.2 43.8 25.2 45 29" stroke-width="2.8" stroke-linecap="round"/>
+                </g>
+                <!-- Sad falling tear -->
+                <path class="face-tear" d="M20.5 34.5C20.5 34.5 18 38.2 18 40C18 41.4 19.1 42.5 20.5 42.5C21.9 42.5 23 41.4 23 40C23 38.2 20.5 34.5 20.5 34.5Z"/>
+                <!-- Mouth states -->
+                <path class="mouth-idle" d="M25 41.5C27.2 43.5 36.8 43.5 39 41.5" stroke-width="2.6" stroke-linecap="round"/>
+                <path class="mouth-happy" d="M21 38.5C23.5 46.8 40.5 46.8 43 38.5" stroke-width="3" stroke-linecap="round"/>
+                <path class="mouth-sad" d="M23.5 44.5C26.5 38.5 37.5 38.5 40.5 44.5" stroke-width="2.8" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </header>
+
+          <div id="login-error" class="form-alert form-alert-error" role="alert" hidden>
+            <i data-lucide="alert-circle"></i>
+            <span id="login-error-text">Invalid User ID or password. Please try again.</span>
+          </div>
+
+          <div id="login-success" class="form-alert form-alert-success" role="status" hidden>
+            <i data-lucide="check-circle-2"></i>
+            <span>Welcome back! Signing you in…</span>
+          </div>
+
+          <form id="login-form" class="login-form" novalidate>
+            <div class="form-group">
+              <label for="login-userid">User ID</label>
+              <div class="input-icon-wrap">
+                <i data-lucide="user" class="input-icon" aria-hidden="true"></i>
+                <input
+                  type="text"
+                  id="login-userid"
+                  name="userId"
+                  class="form-control has-left-icon"
+                  placeholder="Enter User ID"
+                  autocomplete="username"
+                  required
+                >
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="login-password">Password</label>
+              <div class="input-icon-wrap">
+                <i data-lucide="lock" class="input-icon" aria-hidden="true"></i>
+                <input
+                  type="password"
+                  id="login-password"
+                  name="password"
+                  class="form-control has-left-icon has-right-icon"
+                  placeholder="Enter Password"
+                  autocomplete="current-password"
+                  required
+                >
+                <button
+                  type="button"
+                  id="toggle-password-btn"
+                  class="input-action-btn"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                >
+                  <i data-lucide="eye"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="login-options">
+              <label class="checkbox-label" for="login-remember">
+                <input type="checkbox" id="login-remember" checked>
+                <span>Remember login session</span>
+              </label>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block btn-lg" id="login-submit-btn">
+              <span>Sign in</span>
+              <i data-lucide="arrow-right"></i>
+            </button>
+          </form>
+
+          <p class="login-disclaimer">
+            Note: This is a frontend demonstration login backed by LocalStorage, not secure server authentication.
+          </p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- =========================
+       AUTHENTICATED APP SHELL
+       ========================= -->
+  <div id="app-view" class="app-shell" hidden>
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-header">
+        <a href="#dashboard" class="brand-lockup sidebar-brand-link" data-nav="dashboard">
+          <span class="brand-logo-box">
+            <img src="assets/images/dsb-icon.png" alt="DSB Borewells logo" class="brand-logo-img" width="22" height="22">
+          </span>
+          <div class="brand-text">
+            <span class="brand-name" data-brand-name>DSB BOREWELLS</span>
+            <span class="brand-subtitle">Fleet Console</span>
+          </div>
+        </a>
+        <button type="button" id="sidebar-close-btn" class="icon-btn sidebar-close-btn" aria-label="Close navigation menu">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Dashboard sections">
+        <p class="nav-section-label">Overview</p>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item is-active" data-nav="dashboard" aria-current="page">
+              <i data-lucide="layout-dashboard"></i>
+              <span>Dashboard</span>
+            </button>
+          </li>
+        </ul>
+
+        <p class="nav-section-label">Fleet Management</p>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item" data-nav="trucks">
+              <i data-lucide="truck"></i>
+              <span>Trucks / Vehicles</span>
+              <span class="nav-count" id="nav-count-trucks">0</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="drivers">
+              <i data-lucide="users"></i>
+              <span>Drivers</span>
+              <span class="nav-count" id="nav-count-drivers">0</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="documents">
+              <i data-lucide="file-text"></i>
+              <span>Documents</span>
+              <span class="nav-alert-badge" id="nav-alert-docs" hidden>0</span>
+            </button>
+          </li>
+        </ul>
+
+        <p class="nav-section-label">System</p>
+        <ul class="nav-list">
+          <li>
+            <button type="button" class="nav-item" data-nav="settings">
+              <i data-lucide="settings"></i>
+              <span>Settings</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <footer class="sidebar-footer">
+        <div class="sidebar-user">
+          <div class="user-avatar" aria-hidden="true">DS</div>
+          <div class="user-meta">
+            <span class="user-name">DSB Admin</span>
+            <span class="user-role">Fleet Manager</span>
+          </div>
+        </div>
+        <button type="button" id="logout-btn" class="nav-item nav-item-logout">
+          <i data-lucide="log-out"></i>
+          <span>Logout</span>
+        </button>
+      </footer>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="app-main">
+      <!-- Top Header Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            id="mobile-menu-btn"
+            class="icon-btn mobile-menu-btn"
+            aria-label="Open navigation menu"
+            aria-controls="sidebar"
+            aria-expanded="false"
+          >
+            <i data-lucide="menu"></i>
+          </button>
+          <div class="topbar-heading">
+            <nav id="topbar-breadcrumb" class="breadcrumb" aria-label="Breadcrumb"></nav>
+          </div>
+        </div>
+
+        <div class="topbar-center">
+          <div class="global-search-wrap" role="search">
+            <i data-lucide="search" class="search-icon" aria-hidden="true"></i>
+            <input
+              type="search"
+              id="global-search-input"
+              class="global-search-input"
+              placeholder="Search trucks, plates, drivers, agents, documents…"
+              aria-label="Global search"
+              aria-autocomplete="list"
+              aria-controls="global-search-results"
+              autocomplete="off"
+            >
+            <kbd class="search-shortcut" aria-hidden="true">/</kbd>
+            <div id="global-search-results" class="search-results-dropdown" role="listbox" hidden></div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="today-chip" title="Current system date used for expiry calculations">
+            <i data-lucide="calendar" aria-hidden="true"></i>
+            <time id="today-date-label">—</time>
+          </div>
+          <button type="button" id="theme-toggle-btn" class="icon-btn" aria-label="Toggle dark mode" title="Toggle theme">
+            <i data-lucide="moon" id="theme-toggle-icon"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Main Content -->
+      <main id="main-content" class="content-area" tabindex="-1">
+        <!-- View 1: Dashboard Overview -->
+        <section id="view-dashboard" class="page-view" aria-labelledby="dashboard-title">
+          <header class="page-header">
+            <div>
+              <h1 id="dashboard-title" class="page-title">Fleet Overview</h1>
+              <p class="page-subtitle">Monitor vehicle compliance, active insurance, driver licences, and upcoming renewals.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-secondary" data-action="open-add-driver">
+                <i data-lucide="user-plus"></i>
+                <span>Add Driver</span>
+              </button>
+              <button type="button" class="btn btn-primary" data-action="open-add-truck">
+                <i data-lucide="plus"></i>
+                <span>Add Truck</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Summary KPI Cards -->
+          <div class="kpi-grid" id="dashboard-kpis">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Compliance Distribution Strip -->
+          <article class="card compliance-card" id="dashboard-compliance-card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <span class="section-icon-badge" aria-hidden="true">
+                  <img src="assets/images/dsb-icon.png" alt="" class="app-icon-img app-icon-adaptive" width="18" height="18">
+                </span>
+                <div>
+                  <h2 class="card-title">Compliance Health</h2>
+                  <p class="card-subtitle">Status distribution across all tracked vehicle &amp; driver documents</p>
+                </div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-nav="documents">
+                <span>View all documents</span>
+                <i data-lucide="arrow-right"></i>
+              </button>
+            </div>
+            <div id="compliance-bar-container"></div>
+          </article>
+
+          <!-- Two Column Alerts Grid -->
+          <div class="dashboard-grid-2">
+            <article class="card">
+              <div class="card-header">
+                <div class="card-title-row">
+                  <span class="header-indicator indicator-red" aria-hidden="true"></span>
+                  <div>
+                    <h2 class="card-title">Expired &amp; Urgent Alerts</h2>
+                    <p class="card-subtitle">Documents expired or due within 7 days</p>
+                  </div>
+                </div>
+                <span class="count-pill count-pill-red" id="alert-urgent-count">0</span>
+              </div>
+              <div id="dashboard-expired-list" class="alert-list"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div class="card-title-row">
+                  <span class="header-indicator indicator-yellow" aria-hidden="true"></span>
+                  <div>
+                    <h2 class="card-title">Upcoming Renewals</h2>
+                    <p class="card-subtitle">Documents expiring in 8–30 days</p>
+                  </div>
+                </div>
+                <span class="count-pill count-pill-yellow" id="alert-upcoming-count">0</span>
+              </div>
+              <div id="dashboard-upcoming-list" class="alert-list"></div>
+            </article>
+          </div>
+
+          <!-- Recently Added Trucks -->
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Recently Added Trucks</h2>
+                <p class="card-subtitle">Click any vehicle to inspect its full profile and compliance documents</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-nav="trucks">
+                <span>Manage all trucks</span>
+                <i data-lucide="arrow-right"></i>
+              </button>
+            </div>
+            <div id="dashboard-recent-trucks"></div>
+          </article>
+        </section>
+
+        <!-- View 2: Trucks / Vehicles -->
+        <section id="view-trucks" class="page-view" aria-labelledby="trucks-title" hidden>
+          <header class="page-header">
+            <div>
+              <h1 id="trucks-title" class="page-title">Trucks &amp; Vehicles</h1>
+              <p class="page-subtitle">Manage your borewell rigs, insurance policies, permits, and vehicle documents.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-primary" data-action="open-add-truck">
+                <i data-lucide="plus"></i>
+                <span>Add New Truck</span>
+              </button>
+            </div>
+          </header>
+
+          <article class="card table-card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-field">
+                  <i data-lucide="search" aria-hidden="true"></i>
+                  <input type="search" id="trucks-search" class="form-control form-control-sm" placeholder="Filter by plate, name, model, agent…" aria-label="Search trucks">
+                </div>
+                <select id="trucks-status-filter" class="form-control form-control-sm select-auto" aria-label="Filter trucks by status">
+                  <option value="all">All Statuses</option>
+                  <option value="valid">Valid (&gt;30 days)</option>
+                  <option value="warning">Expiring (8–30 days)</option>
+                  <option value="urgent">Urgent (1–7 days)</option>
+                  <option value="expired">Expired</option>
+                  <option value="missing">Missing Date</option>
+                </select>
+                <select id="trucks-sort" class="form-control form-control-sm select-auto" aria-label="Sort trucks">
+                  <option value="ins-asc">Sort: Nearest Insurance Expiry</option>
+                  <option value="recent">Sort: Recently Added</option>
+                  <option value="name-asc">Sort: Truck Name (A–Z)</option>
+                  <option value="plate-asc">Sort: Number Plate (A–Z)</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <span class="toolbar-count" id="trucks-result-count">0 vehicles</span>
+                <div class="segmented-control" role="group" aria-label="Switch trucks layout">
+                  <button type="button" class="seg-btn is-active" data-truck-view="table" aria-pressed="true" title="Table view">
+                    <i data-lucide="table-2"></i>
+                  </button>
+                  <button type="button" class="seg-btn" data-truck-view="cards" aria-pressed="false" title="Card view">
+                    <i data-lucide="layout-grid"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div id="trucks-list-container"></div>
+          </article>
+        </section>
+
+        <!-- View 2b: Truck Profile Detail Page -->
+        <section id="view-truck-profile" class="page-view" aria-labelledby="truck-profile-title" hidden>
+          <div id="truck-profile-container"></div>
+        </section>
+
+        <!-- View 3: Drivers -->
+        <section id="view-drivers" class="page-view" aria-labelledby="drivers-title" hidden>
+          <header class="page-header">
+            <div>
+              <h1 id="drivers-title" class="page-title">Drivers</h1>
+              <p class="page-subtitle">Manage crew members, driving licences, expiry alerts, and assigned vehicles.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-primary" data-action="open-add-driver">
+                <i data-lucide="plus"></i>
+                <span>Add New Driver</span>
+              </button>
+            </div>
+          </header>
+
+          <article class="card table-card">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="search-field">
+                  <i data-lucide="search" aria-hidden="true"></i>
+                  <input type="search" id="drivers-search" class="form-control form-control-sm" placeholder="Filter by name, phone, licence…" aria-label="Search drivers">
+                </div>
+                <select id="drivers-status-filter" class="form-control form-control-sm select-auto" aria-label="Filter drivers by licence status">
+                  <option value="all">All Licence Statuses</option>
+                  <option value="valid">Valid (&gt;30 days)</option>
+                  <option value="warning">Expiring (8–30 days)</option>
+                  <option value="urgent">Urgent (1–7 days)</option>
+                  <option value="expired">Expired</option>
+                  <option value="missing">Missing Date</option>
+                </select>
+                <select id="drivers-assigned-filter" class="form-control form-control-sm select-auto" aria-label="Filter drivers by assignment">
+                  <option value="all">All Assignments</option>
+                  <option value="assigned">Assigned to Truck</option>
+                  <option value="unassigned">Unassigned</option>
+                </select>
+                <select id="drivers-sort" class="form-control form-control-sm select-auto" aria-label="Sort drivers">
+                  <option value="lic-asc">Sort: Nearest Licence Expiry</option>
+                  <option value="recent">Sort: Recently Added</option>
+                  <option value="name-asc">Sort: Name (A–Z)</option>
+                </select>
+              </div>
+              <div class="toolbar-right">
+                <span class="toolbar-count" id="drivers-result-count">0 drivers</span>
+              </div>
+            </div>
+
+            <div id="drivers-list-container"></div>
+          </article>
+        </section>
+
+        <!-- View 3b: Driver Profile Detail Page -->
+        <section id="view-driver-profile" class="page-view" aria-labelledby="driver-profile-title" hidden>
+          <div id="driver-profile-container"></div>
+        </section>
+
+        <!-- View 4: Unified Documents Management -->
+        <section id="view-documents" class="page-view" aria-labelledby="documents-title" hidden>
+          <header class="page-header">
+            <div>
+              <h1 id="documents-title" class="page-title">Documents &amp; Compliance</h1>
+              <p class="page-subtitle">Unified view of every vehicle certificate, insurance policy, permit, and driver licence.</p>
+            </div>
+            <div class="page-actions">
+              <button type="button" class="btn btn-secondary" id="export-docs-csv-btn">
+                <i data-lucide="download"></i>
+                <span>Export CSV</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Document Status Summary Strip -->
+          <div class="doc-summary-chips" id="documents-summary-chips"></div>
+
+          <article class="card table-card">
+            <div class="toolbar toolbar-wrap">
+              <div class="toolbar-left toolbar-wrap">
+                <div class="search-field">
+                  <i data-lucide="search" aria-hidden="true"></i>
+                  <input type="search" id="docs-search" class="form-control form-control-sm" placeholder="Search document, plate, driver…" aria-label="Search documents">
+                </div>
+                <select id="docs-truck-filter" class="form-control form-control-sm select-auto" aria-label="Filter by truck">
+                  <option value="all">All Trucks</option>
+                </select>
+                <select id="docs-driver-filter" class="form-control form-control-sm select-auto" aria-label="Filter by driver">
+                  <option value="all">All Drivers</option>
+                </select>
+                <select id="docs-type-filter" class="form-control form-control-sm select-auto" aria-label="Filter by document type">
+                  <option value="all">All Document Types</option>
+                </select>
+                <select id="docs-status-filter" class="form-control form-control-sm select-auto" aria-label="Filter by expiry status">
+                  <option value="all">All Expiry Statuses</option>
+                  <option value="expired">Expired</option>
+                  <option value="urgent">Urgent (1–7 days)</option>
+                  <option value="warning">Expiring (8–30 days)</option>
+                  <option value="valid">Valid (&gt;30 days)</option>
+                  <option value="missing">Not Provided</option>
+                </select>
+                <select id="docs-sort" class="form-control form-control-sm select-auto" aria-label="Sort documents">
+                  <option value="expiry-asc">Sort: Nearest Expiry</option>
+                  <option value="expiry-desc">Sort: Farthest Expiry</option>
+                  <option value="name-asc">Sort: Document Name</option>
+                  <option value="owner-asc">Sort: Owner Name</option>
+                </select>
+                <button type="button" id="docs-clear-filters-btn" class="btn btn-ghost btn-sm" hidden>
+                  <i data-lucide="rotate-ccw"></i>
+                  <span>Reset</span>
+                </button>
+              </div>
+              <div class="toolbar-right">
+                <span class="toolbar-count" id="docs-result-count">0 documents</span>
+              </div>
+            </div>
+
+            <div id="documents-list-container"></div>
+          </article>
+        </section>
+
+        <!-- View 5: Settings -->
+        <section id="view-settings" class="page-view" aria-labelledby="settings-title" hidden>
+          <header class="page-header">
+            <div>
+              <h1 id="settings-title" class="page-title">Settings &amp; Data Backup</h1>
+              <p class="page-subtitle">Configure preferences, review status rules, export backups, or manage local demo data.</p>
+            </div>
+          </header>
+
+          <div class="settings-grid">
+            <!-- Appearance & Branding -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Appearance &amp; Company</h2>
+                  <p class="card-subtitle">Customize theme and display name saved in your browser.</p>
+                </div>
+              </div>
+              <div class="settings-section-body">
+                <div class="setting-row">
+                  <div>
+                    <strong class="setting-label">Interface Theme</strong>
+                    <p class="setting-desc">Switch between crisp Light mode and low-glare Dark mode.</p>
+                  </div>
+                  <div class="segmented-control" role="group" aria-label="Select theme">
+                    <button type="button" class="seg-btn" data-theme-set="light">
+                      <i data-lucide="sun"></i>
+                      <span>Light</span>
+                    </button>
+                    <button type="button" class="seg-btn" data-theme-set="dark">
+                      <i data-lucide="moon"></i>
+                      <span>Dark</span>
+                    </button>
+                  </div>
+                </div>
+
+                <hr class="divider">
+
+                <form id="settings-company-form" class="inline-setting-form">
+                  <div class="form-group">
+                    <label for="settings-company-name">Company Display Name</label>
+                    <div class="inline-input-group">
+                      <input type="text" id="settings-company-name" class="form-control" maxlength="40" required>
+                      <button type="submit" class="btn btn-primary">Save</button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            </article>
+
+            <!-- Status Rules Legend -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Expiry Indicator Rules</h2>
+                  <p class="card-subtitle">Calculated dynamically each day from today's date.</p>
+                </div>
+              </div>
+              <div class="settings-section-body">
+                <ul class="legend-list">
+                  <li>
+                    <span class="status-badge status-valid"><span class="status-dot"></span>Valid</span>
+                    <span>More than 30 days remaining until expiry</span>
+                  </li>
+                  <li>
+                    <span class="status-badge status-warning"><span class="status-dot"></span>Expiring Soon</span>
+                    <span>8 to 30 days remaining — plan renewal</span>
+                  </li>
+                  <li>
+                    <span class="status-badge status-urgent"><span class="status-dot"></span>Urgent</span>
+                    <span>1 to 7 days remaining — renew immediately</span>
+                  </li>
+                  <li>
+                    <span class="status-badge status-expired"><span class="status-dot"></span>Expired</span>
+                    <span>Expiry date is today or has already passed</span>
+                  </li>
+                  <li>
+                    <span class="status-badge status-missing"><span class="status-dot"></span>Not Provided</span>
+                    <span>No expiry date entered for this document</span>
+                  </li>
+                </ul>
+              </div>
+            </article>
+
+            <!-- Export / Backup -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Backup &amp; Export</h2>
+                  <p class="card-subtitle">Download your trucks, drivers, and documents for safe keeping.</p>
+                </div>
+              </div>
+              <div class="settings-section-body">
+                <div class="export-actions-grid">
+                  <button type="button" class="export-tile" id="export-json-btn">
+                    <span class="export-tile-icon"><i data-lucide="file-json"></i></span>
+                    <div>
+                      <strong>Full Backup (JSON)</strong>
+                      <span>Includes attachments &amp; all records</span>
+                    </div>
+                  </button>
+                  <button type="button" class="export-tile" id="export-trucks-csv-btn">
+                    <span class="export-tile-icon"><i data-lucide="truck"></i></span>
+                    <div>
+                      <strong>Trucks List (CSV)</strong>
+                      <span>Vehicles, insurance &amp; agent contacts</span>
+                    </div>
+                  </button>
+                  <button type="button" class="export-tile" id="export-drivers-csv-btn">
+                    <span class="export-tile-icon"><i data-lucide="users"></i></span>
+                    <div>
+                      <strong>Drivers List (CSV)</strong>
+                      <span>Crew contacts, licences &amp; assignments</span>
+                    </div>
+                  </button>
+                  <button type="button" class="export-tile" id="export-all-docs-csv-btn">
+                    <span class="export-tile-icon"><i data-lucide="file-spreadsheet"></i></span>
+                    <div>
+                      <strong>All Documents (CSV)</strong>
+                      <span>Every policy, permit &amp; expiry date</span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Restore & Storage Management -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Restore &amp; Data Management</h2>
+                  <p class="card-subtitle">Import a JSON backup or reset demo data in LocalStorage.</p>
+                </div>
+              </div>
+              <div class="settings-section-body">
+                <div class="setting-row">
+                  <div>
+                    <strong class="setting-label">Restore from JSON Backup</strong>
+                    <p class="setting-desc">Upload a previously exported DSB Borewells <code>.json</code> file.</p>
+                  </div>
+                  <label class="btn btn-secondary file-btn-label" for="import-json-input">
+                    <i data-lucide="upload"></i>
+                    <span>Import JSON</span>
+                    <input type="file" id="import-json-input" accept="application/json,.json" hidden>
+                  </label>
+                </div>
+
+                <hr class="divider">
+
+                <div class="setting-row">
+                  <div>
+                    <strong class="setting-label">Browser Storage Usage</strong>
+                    <p class="setting-desc" id="storage-usage-text">Calculating…</p>
+                  </div>
+                  <span class="badge-mono" id="storage-counts-text">—</span>
+                </div>
+
+                <hr class="divider">
+
+                <div class="danger-actions-row">
+                  <button type="button" class="btn btn-secondary" id="load-demo-data-btn">
+                    <i data-lucide="sparkles"></i>
+                    <span>Restore Sample Data</span>
+                  </button>
+                  <button type="button" class="btn btn-danger-outline" id="clear-all-data-btn">
+                    <i data-lucide="trash-2"></i>
+                    <span>Clear All Data</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- =========================
+       MODALS
+       ========================= -->
+
+  <!-- Truck Add / Edit Modal -->
+  <div id="truck-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="truck-modal-title" hidden>
+    <div class="modal modal-xl">
+      <header class="modal-header">
+        <div>
+          <h2 id="truck-modal-title" class="modal-title">Add New Truck</h2>
+          <p class="modal-subtitle">Enter vehicle details, insurance policy information, and compliance documents.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="truck-modal" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </header>
+
+      <div class="modal-tabs" role="tablist" aria-label="Truck form sections">
+        <button type="button" class="modal-tab is-active" role="tab" aria-selected="true" data-truck-tab="info">
+          <i data-lucide="truck"></i>
+          <span>1. Truck Info</span>
+        </button>
+        <button type="button" class="modal-tab" role="tab" aria-selected="false" data-truck-tab="insurance">
+          <i data-lucide="shield-check"></i>
+          <span>2. Insurance Info</span>
+        </button>
+        <button type="button" class="modal-tab" role="tab" aria-selected="false" data-truck-tab="documents">
+          <i data-lucide="file-text"></i>
+          <span>3. Vehicle Documents</span>
+        </button>
+      </div>
+
+      <form id="truck-form" novalidate>
+        <input type="hidden" id="truck-id">
+        <div class="modal-body">
+          <div id="truck-form-error" class="form-alert form-alert-error" role="alert" hidden>
+            <i data-lucide="alert-circle"></i>
+            <span id="truck-form-error-text"></span>
+          </div>
+
+          <!-- Tab 1: Truck Information -->
+          <div class="modal-tab-panel is-active" data-truck-panel="info">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="truck-plate">Registration Number / Number Plate <span class="req">*</span></label>
+                <input type="text" id="truck-plate" class="form-control uppercase-input" placeholder="e.g. KA-01-MB-4821" required>
+              </div>
+              <div class="form-group">
+                <label for="truck-name">Truck Name <span class="req">*</span></label>
+                <input type="text" id="truck-name" class="form-control" placeholder="e.g. DSB Rig Alpha" required>
+              </div>
+              <div class="form-group">
+                <label for="truck-model">Truck Model</label>
+                <input type="text" id="truck-model" class="form-control" placeholder="e.g. Ashok Leyland 3520">
+              </div>
+              <div class="form-group">
+                <label for="truck-type">Vehicle Type</label>
+                <select id="truck-type" class="form-control">
+                  <option value="Borewell Rig Truck">Borewell Rig Truck</option>
+                  <option value="Compressor Truck">Compressor Truck</option>
+                  <option value="Support Lorry">Support Lorry</option>
+                  <option value="Water Tanker">Water Tanker</option>
+                  <option value="Pickup / Utility">Pickup / Utility</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div class="form-group form-span-2">
+                <label for="truck-notes">Notes (Optional)</label>
+                <textarea id="truck-notes" class="form-control" rows="3" placeholder="Rig capacity, compressor make, maintenance notes, etc."></textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Insurance Information -->
+          <div class="modal-tab-panel" data-truck-panel="insurance" hidden>
+            <div class="info-callout">
+              <i data-lucide="info"></i>
+              <span>Insurance start and expiry dates automatically sync with the <strong>Insurance</strong> document record.</span>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="truck-ins-company">Insurance Company</label>
+                <input type="text" id="truck-ins-company" class="form-control" placeholder="e.g. New India Assurance">
+              </div>
+              <div class="form-group">
+                <label for="truck-ins-policy">Insurance Policy Number</label>
+                <input type="text" id="truck-ins-policy" class="form-control" placeholder="e.g. NIA/2026/CV/88412">
+              </div>
+              <div class="form-group">
+                <label for="truck-ins-agent">Insurance Agent Name</label>
+                <input type="text" id="truck-ins-agent" class="form-control" placeholder="e.g. Rajesh Kulkarni">
+              </div>
+              <div class="form-group">
+                <label for="truck-ins-contact">Agent Contact Number</label>
+                <input type="tel" id="truck-ins-contact" class="form-control" placeholder="e.g. +91 98450 22190">
+              </div>
+              <div class="form-group">
+                <label for="truck-ins-start">Insurance Start Date</label>
+                <input type="date" id="truck-ins-start" class="form-control">
+              </div>
+              <div class="form-group">
+                <label for="truck-ins-expiry">Insurance Expiry Date</label>
+                <input type="date" id="truck-ins-expiry" class="form-control">
+                <div class="live-status-hint" id="truck-ins-live-status"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Vehicle Documents -->
+          <div class="modal-tab-panel" data-truck-panel="documents" hidden>
+            <div class="docs-form-intro">
+              <p>Track issue dates, expiry dates, and optional attachments (max 300 KB per file, stored locally in your browser).</p>
+              <button type="button" class="btn btn-secondary btn-sm" id="add-custom-doc-btn">
+                <i data-lucide="plus"></i>
+                <span>Add Other Document</span>
+              </button>
+            </div>
+            <div id="truck-documents-form-list" class="doc-editor-list"></div>
+          </div>
+        </div>
+
+        <footer class="modal-footer">
+          <div class="modal-footer-left">
+            <button type="button" class="btn btn-ghost" id="truck-prev-tab-btn" hidden>
+              <i data-lucide="arrow-left"></i>
+              <span>Previous</span>
+            </button>
+          </div>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close-modal="truck-modal">Cancel</button>
+            <button type="button" class="btn btn-secondary" id="truck-next-tab-btn">
+              <span>Next</span>
+              <i data-lucide="arrow-right"></i>
+            </button>
+            <button type="submit" class="btn btn-primary" id="truck-save-btn">
+              <i data-lucide="check"></i>
+              <span>Save Truck</span>
+            </button>
+          </div>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Update Documents Modal -->
+  <div id="quick-docs-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="quick-docs-title" hidden>
+    <div class="modal modal-lg">
+      <header class="modal-header">
+        <div>
+          <h2 id="quick-docs-title" class="modal-title">Update Vehicle Documents</h2>
+          <p id="quick-docs-subtitle" class="modal-subtitle">—</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="quick-docs-modal" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </header>
+      <form id="quick-docs-form" novalidate>
+        <input type="hidden" id="quick-docs-truck-id">
+        <div class="modal-body">
+          <div class="docs-form-intro">
+            <p>Update renewal dates, policy references, or attachments directly.</p>
+            <button type="button" class="btn btn-secondary btn-sm" id="quick-add-custom-doc-btn">
+              <i data-lucide="plus"></i>
+              <span>Add Other Document</span>
+            </button>
+          </div>
+          <div id="quick-docs-list" class="doc-editor-list"></div>
+        </div>
+        <footer class="modal-footer">
+          <div class="modal-footer-left"></div>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close-modal="quick-docs-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">
+              <i data-lucide="check"></i>
+              <span>Save Documents</span>
+            </button>
+          </div>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Driver Add / Edit Modal -->
+  <div id="driver-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="driver-modal-title" hidden>
+    <div class="modal modal-lg">
+      <header class="modal-header">
+        <div>
+          <h2 id="driver-modal-title" class="modal-title">Add New Driver</h2>
+          <p class="modal-subtitle">Enter driver contact information, licence dates, and truck assignment.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="driver-modal" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </header>
+
+      <form id="driver-form" novalidate>
+        <input type="hidden" id="driver-id">
+        <div class="modal-body">
+          <div id="driver-form-error" class="form-alert form-alert-error" role="alert" hidden>
+            <i data-lucide="alert-circle"></i>
+            <span id="driver-form-error-text"></span>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="driver-name">Driver Full Name <span class="req">*</span></label>
+              <input type="text" id="driver-name" class="form-control" placeholder="e.g. Suresh Gowda" required>
+            </div>
+            <div class="form-group">
+              <label for="driver-phone">Phone Number <span class="req">*</span></label>
+              <input type="tel" id="driver-phone" class="form-control" placeholder="e.g. +91 99001 44521" required>
+            </div>
+            <div class="form-group">
+              <label for="driver-licence-no">Driving Licence Number <span class="req">*</span></label>
+              <input type="text" id="driver-licence-no" class="form-control uppercase-input" placeholder="e.g. KA01 20180045123" required>
+            </div>
+            <div class="form-group">
+              <label for="driver-licence-type">Licence Type</label>
+              <select id="driver-licence-type" class="form-control">
+                <option value="HMV / Transport">HMV / Transport</option>
+                <option value="HGV (Heavy Goods)">HGV (Heavy Goods)</option>
+                <option value="Commercial Rig">Commercial Rig</option>
+                <option value="LMV / Commercial">LMV / Commercial</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="driver-licence-issue">Licence Issue Date</label>
+              <input type="date" id="driver-licence-issue" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="driver-licence-expiry">Licence Expiry Date</label>
+              <input type="date" id="driver-licence-expiry" class="form-control">
+              <div class="live-status-hint" id="driver-lic-live-status"></div>
+            </div>
+            <div class="form-group">
+              <label for="driver-truck">Assigned Truck</label>
+              <select id="driver-truck" class="form-control">
+                <option value="">Unassigned</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="driver-emergency">Emergency Contact</label>
+              <input type="text" id="driver-emergency" class="form-control" placeholder="Name &amp; phone number">
+            </div>
+            <div class="form-group form-span-2">
+              <label for="driver-address">Address</label>
+              <input type="text" id="driver-address" class="form-control" placeholder="City, district, state">
+            </div>
+            <div class="form-group form-span-2">
+              <label for="driver-notes">Additional Notes</label>
+              <textarea id="driver-notes" class="form-control" rows="2" placeholder="Shift notes, years of experience, badge number, etc."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <footer class="modal-footer">
+          <div class="modal-footer-left"></div>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close-modal="driver-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="driver-save-btn">
+              <i data-lucide="check"></i>
+              <span>Save Driver</span>
+            </button>
+          </div>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- Attachment Preview Modal -->
+  <div id="preview-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title" hidden>
+    <div class="modal modal-lg">
+      <header class="modal-header">
+        <div>
+          <h2 id="preview-modal-title" class="modal-title">Document Attachment</h2>
+          <p id="preview-modal-subtitle" class="modal-subtitle">—</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="preview-modal" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </header>
+      <div class="modal-body preview-modal-body" id="preview-modal-body"></div>
+      <footer class="modal-footer">
+        <div class="modal-footer-left"></div>
+        <div class="modal-footer-right">
+          <a id="preview-download-link" class="btn btn-primary" download>
+            <i data-lucide="download"></i>
+            <span>Download</span>
+          </a>
+          <button type="button" class="btn btn-secondary" data-close-modal="preview-modal">Close</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Confirmation Dialog Modal -->
+  <div id="confirm-modal" class="modal-overlay" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" hidden>
+    <div class="modal modal-sm">
+      <div class="modal-body confirm-body">
+        <div class="confirm-icon-wrap" id="confirm-icon-wrap">
+          <i data-lucide="alert-triangle" id="confirm-icon"></i>
+        </div>
+        <h2 id="confirm-title" class="confirm-title">Confirm Action</h2>
+        <p id="confirm-message" class="confirm-message">Are you sure you want to proceed?</p>
+      </div>
+      <footer class="modal-footer confirm-footer">
+        <button type="button" class="btn btn-secondary" id="confirm-cancel-btn">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirm-ok-btn">Delete</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Toast Notification Region -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" defer></script>
+  <script src="js/script.js" defer></script>
+</body>
+</html>
