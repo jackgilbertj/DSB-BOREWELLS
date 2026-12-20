@@ -18,7 +18,7 @@
   const AUTH_ACCOUNTS = {
     jack: { password: 'Dsb@123', role: 'admin', displayName: 'Jack (Admin)', roleLabel: 'Admin · Full Access' },
     user: { password: '1234', role: 'user', displayName: 'DSB User', roleLabel: 'View Only' },
-    dsb: { password: 'dsb123', role: 'user', displayName: 'DSB Viewer', roleLabel: 'View Only' }
+    dsb: { password: 'dsb123@', role: 'user', displayName: 'DSB Viewer', roleLabel: 'View Only' }
   };
 
   const MAX_ATTACHMENT_BYTES = 300 * 1024; // 300 KB per file for LocalStorage safety
