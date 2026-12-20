@@ -576,6 +576,18 @@
               </div>
               <span class="count-pill" id="admin-creds-count">0 Users</span>
             </div>
+            <form id="admin-add-user-form" style="display:flex;flex-wrap:wrap;gap:8px;padding:0 24px 16px;align-items:center;">
+              <input type="text" id="admin-new-userid" class="form-control form-control-sm" placeholder="New User ID (e.g. driver1)" required style="flex:1;min-width:140px;">
+              <input type="text" id="admin-new-userpass" class="form-control form-control-sm" placeholder="Password (min 3 chars)" required style="flex:1;min-width:140px;">
+              <select id="admin-new-userrole" class="form-control form-control-sm select-auto">
+                <option value="user">User (View Only)</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm">
+                <i data-lucide="user-plus"></i>
+                <span>Add User</span>
+              </button>
+            </form>
             <div id="admin-login-creds-container"></div>
           </article>
         </section>

@@ -4641,7 +4641,12 @@
                   <input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:140px;max-width:220px;">
                 </td>
                 <td>
-                  <button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>
+                    ${acc.userId !== 'jack' && acc.userId !== (state.auth && state.auth.userId)
+                      ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-cred-user="${escapeHtml(acc.userId)}">Remove</button>`
+                      : ''}
+                  </div>
                 </td>
               </tr>`;
             })
@@ -5125,7 +5130,67 @@
       sendForceLogout(btn.getAttribute('data-force-logout'));
     });
 
+    $('#admin-add-user-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!isAdmin() || !state.auth || !state.auth.token) return;
+      const newUserId = ($('#admin-new-userid')?.value || '').trim();
+      const newPassword = ($('#admin-new-userpass')?.value || '').trim();
+      const role = $('#admin-new-userrole')?.value || 'user';
+      if (!newUserId || newPassword.length < 3) {
+        showToast('Enter a valid User ID and password (min 3 chars).', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'addUser', newUserId, newPassword, role })
+        });
+        const payload = await res.json();
+        if (res.ok && Array.isArray(payload.accounts)) {
+          state.accounts = payload.accounts;
+          renderAdminCreds();
+          $('#admin-add-user-form').reset();
+          showToast(`Added user "${newUserId}" (${role === 'admin' ? 'Admin' : 'View Only'}) live!`);
+        } else {
+          showToast((payload && payload.error) || 'Could not add user.', 'error');
+        }
+      } catch (err) {
+        console.warn('Add user failed:', err);
+        showToast('Offline: could not add user.', 'error');
+      }
+    });
+
     $('#admin-login-creds-container')?.addEventListener('click', async (e) => {
+      const delBtn = e.target.closest('[data-delete-cred-user]');
+      if (delBtn && isAdmin() && state.auth && state.auth.token) {
+        const targetUserId = delBtn.getAttribute('data-delete-cred-user');
+        try {
+          const res = await fetch('/api/fleet', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Basic ${state.auth.token}`
+            },
+            body: JSON.stringify({ action: 'deleteUser', targetUserId })
+          });
+          const payload = await res.json();
+          if (res.ok && Array.isArray(payload.accounts)) {
+            state.accounts = payload.accounts;
+            renderAdminCreds();
+            showToast(`Removed user "${targetUserId}".`, 'info');
+          } else {
+            showToast((payload && payload.error) || 'Could not remove user.', 'error');
+          }
+        } catch (err) {
+          console.warn('Delete user failed:', err);
+        }
+        return;
+      }
+
       const btn = e.target.closest('[data-save-cred-pass]');
       if (!btn || !isAdmin() || !state.auth || !state.auth.token) return;
       const targetUserId = btn.getAttribute('data-save-cred-pass');

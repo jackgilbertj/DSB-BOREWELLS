@@ -12,16 +12,23 @@ const DEFAULT_USERS = {
 
 async function getAuthConfig() {
   const stored = await readJsonBlob(AUTH_CONFIG_PATH);
-  const users = { ...DEFAULT_USERS };
+  const deleted = new Set((stored && Array.isArray(stored.deletedUsers) && stored.deletedUsers) || []);
+  const users = {};
+  Object.entries(DEFAULT_USERS).forEach(([k, v]) => {
+    if (!deleted.has(k)) users[k] = { ...v };
+  });
   if (stored && stored.users) {
-    Object.keys(stored.users).forEach((k) => {
-      if (users[k] && stored.users[k] && stored.users[k].password) {
-        users[k] = { ...users[k], password: stored.users[k].password };
+    Object.entries(stored.users).forEach(([k, v]) => {
+      if (!deleted.has(k) && v && v.password) {
+        users[k] = {
+          password: v.password,
+          role: v.role === 'admin' ? 'admin' : 'user'
+        };
       }
     });
   }
   const revokedBefore = (stored && stored.revokedBefore) || {};
-  return { users, revokedBefore };
+  return { users, revokedBefore, deletedUsers: [...deleted] };
 }
 
 function parseBasicAuth(req, usersMap) {
@@ -171,6 +178,7 @@ export default async function handler(req, res) {
         const targetUserId = body.targetUserId || 'all';
         const nextConfig = {
           users: authConfig.users,
+          deletedUsers: authConfig.deletedUsers,
           revokedBefore: {
             ...authConfig.revokedBefore,
             [targetUserId]: Date.now()
@@ -178,6 +186,63 @@ export default async function handler(req, res) {
         };
         await writeJsonBlob(AUTH_CONFIG_PATH, nextConfig);
         return res.status(200).json({ ok: true, targetUserId });
+      }
+
+      if (action === 'addUser') {
+        const newUserId = (body.newUserId || '').trim();
+        const newPassword = (body.newPassword || '').trim();
+        const role = body.role === 'admin' ? 'admin' : 'user';
+        if (!/^[a-zA-Z0-9._-]{2,32}$/.test(newUserId)) {
+          return res.status(400).json({ error: 'User ID must be 2–32 letters/numbers' });
+        }
+        if (authConfig.users[newUserId]) {
+          return res.status(409).json({ error: 'User ID already exists' });
+        }
+        if (newPassword.length < 3) {
+          return res.status(400).json({ error: 'Password must be at least 3 characters' });
+        }
+        const nextUsers = {
+          ...authConfig.users,
+          [newUserId]: { password: newPassword, role }
+        };
+        const nextDeleted = authConfig.deletedUsers.filter((id) => id !== newUserId);
+        await writeJsonBlob(AUTH_CONFIG_PATH, {
+          users: nextUsers,
+          deletedUsers: nextDeleted,
+          revokedBefore: authConfig.revokedBefore
+        });
+        return res.status(200).json({
+          ok: true,
+          accounts: Object.entries(nextUsers).map(([id, info]) => ({
+            userId: id,
+            role: info.role,
+            password: info.password
+          }))
+        });
+      }
+
+      if (action === 'deleteUser') {
+        const targetUserId = body.targetUserId;
+        if (!targetUserId || !authConfig.users[targetUserId] || targetUserId === auth.userId || targetUserId === 'jack') {
+          return res.status(400).json({ error: 'Cannot delete this account' });
+        }
+        const nextUsers = { ...authConfig.users };
+        delete nextUsers[targetUserId];
+        const nextDeleted = [...new Set([...authConfig.deletedUsers, targetUserId])];
+        const nextRevoked = { ...authConfig.revokedBefore, [targetUserId]: Date.now() };
+        await writeJsonBlob(AUTH_CONFIG_PATH, {
+          users: nextUsers,
+          deletedUsers: nextDeleted,
+          revokedBefore: nextRevoked
+        });
+        return res.status(200).json({
+          ok: true,
+          accounts: Object.entries(nextUsers).map(([id, info]) => ({
+            userId: id,
+            role: info.role,
+            password: info.password
+          }))
+        });
       }
 
       if (action === 'updatePassword') {
@@ -192,6 +257,7 @@ export default async function handler(req, res) {
         };
         const nextConfig = {
           users: nextUsers,
+          deletedUsers: authConfig.deletedUsers,
           revokedBefore: authConfig.revokedBefore
         };
         await writeJsonBlob(AUTH_CONFIG_PATH, nextConfig);
