@@ -5907,11 +5907,17 @@
     transportLabel: 'Transport',
     padiLabel: 'Padi',
     grandLabel: 'Grand Total',
+    customFields: [],
     terms: ''
   };
 
   function getBillTemplate() {
-    return { ...DEFAULT_BILL_TEMPLATE, ...(state.data && state.data.billTemplate ? state.data.billTemplate : {}) };
+    const raw = state.data && state.data.billTemplate ? state.data.billTemplate : {};
+    return {
+      ...DEFAULT_BILL_TEMPLATE,
+      ...raw,
+      customFields: Array.isArray(raw.customFields) ? raw.customFields : []
+    };
   }
 
   function applyBillTemplate() {
@@ -5924,8 +5930,31 @@
     if ($('#bill-label-transport')) $('#bill-label-transport').textContent = `${tpl.transportLabel} (Rs.)`;
     if ($('#bill-label-padi')) $('#bill-label-padi').textContent = `${tpl.padiLabel} (Rs.)`;
     if ($('#bill-label-depth-sum')) $('#bill-label-depth-sum').textContent = tpl.depthLabel;
-    if ($('#bill-label-extras-sum')) $('#bill-label-extras-sum').textContent = `${tpl.transportLabel} + ${tpl.padiLabel}`;
+    if ($('#bill-label-extras-sum')) {
+      $('#bill-label-extras-sum').textContent = tpl.customFields.length
+        ? `${tpl.transportLabel} + ${tpl.padiLabel} + Extras`
+        : `${tpl.transportLabel} + ${tpl.padiLabel}`;
+    }
     if ($('#bill-label-grand-total')) $('#bill-label-grand-total').textContent = `${tpl.grandLabel} (Rs.)`;
+
+    const customExtrasEl = $('#bill-custom-extras');
+    if (customExtrasEl) {
+      const prevValues = {};
+      $$('[data-custom-extra]', customExtrasEl).forEach((inp) => {
+        prevValues[inp.getAttribute('data-custom-extra')] = inp.value;
+      });
+      customExtrasEl.innerHTML = tpl.customFields
+        .map(
+          (f) => `
+          <div class="bill-extra-row" style="margin-top:8px;">
+            <label for="bill-cf-${escapeHtml(f.id)}">${escapeHtml(f.label)} (Rs.)</label>
+            <input type="number" id="bill-cf-${escapeHtml(f.id)}" class="form-control form-control-sm bill-num-input" data-custom-extra="${escapeHtml(f.id)}" min="0" step="any" placeholder="0" value="${escapeHtml(prevValues[f.id] || '')}">
+          </div>
+        `
+        )
+        .join('');
+    }
+
     const termsEl = $('#bill-terms-box');
     if (termsEl) {
       if (tpl.terms && tpl.terms.trim()) {
@@ -5938,6 +5967,27 @@
     }
   }
 
+  let tempTemplateCustomFields = [];
+
+  function renderTemplateCustomFieldsEditor() {
+    const listEl = $('#tpl-custom-fields-list');
+    if (!listEl) return;
+    if (tempTemplateCustomFields.length === 0) {
+      listEl.innerHTML = '<span class="cell-sub">No extra fields added. Click "+ Add Extra Field" to add custom charge rows to the bill.</span>';
+      return;
+    }
+    listEl.innerHTML = tempTemplateCustomFields
+      .map(
+        (f, idx) => `
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" class="form-control form-control-sm" data-tpl-cf-label="${idx}" value="${escapeHtml(f.label)}" placeholder="Field name (e.g. Casing / Diesel)" required style="flex:1;">
+          <button type="button" class="btn btn-danger-outline btn-sm" data-tpl-cf-remove="${idx}">Remove</button>
+        </div>
+      `
+      )
+      .join('');
+  }
+
   function populateBillTemplateForm() {
     const tpl = getBillTemplate();
     if ($('#tpl-company-name')) $('#tpl-company-name').value = tpl.companyName;
@@ -5947,24 +5997,48 @@
     if ($('#tpl-padi-label')) $('#tpl-padi-label').value = tpl.padiLabel;
     if ($('#tpl-grand-label')) $('#tpl-grand-label').value = tpl.grandLabel;
     if ($('#tpl-terms')) $('#tpl-terms').value = tpl.terms || '';
+    tempTemplateCustomFields = tpl.customFields.map((f) => ({ id: f.id, label: f.label }));
+    renderTemplateCustomFieldsEditor();
   }
 
   function initPortalAndQuotation() {
     $('#portal-choose-quotation')?.addEventListener('click', () => {
       applyBillTemplate();
-      openQuotationView();
+      openQuotationView(false);
     });
     $('#quotation-edit-template-btn')?.addEventListener('click', () => {
       if (!isAdmin()) return;
-      openDocumentsConsole();
+      openDocumentsConsole(false);
       navigateTo('admin-access');
       setTimeout(() => {
         $('#admin-bill-template-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 120);
     });
+    $('#tpl-add-field-btn')?.addEventListener('click', () => {
+      if (!isAdmin()) return;
+      tempTemplateCustomFields.push({ id: uid('cf'), label: '' });
+      renderTemplateCustomFieldsEditor();
+      refreshIcons();
+    });
+    $('#tpl-custom-fields-list')?.addEventListener('input', (e) => {
+      const idx = e.target.getAttribute('data-tpl-cf-label');
+      if (idx !== null && tempTemplateCustomFields[Number(idx)]) {
+        tempTemplateCustomFields[Number(idx)].label = e.target.value;
+      }
+    });
+    $('#tpl-custom-fields-list')?.addEventListener('click', (e) => {
+      const rmBtn = e.target.closest('[data-tpl-cf-remove]');
+      if (!rmBtn) return;
+      const idx = Number(rmBtn.getAttribute('data-tpl-cf-remove'));
+      tempTemplateCustomFields.splice(idx, 1);
+      renderTemplateCustomFieldsEditor();
+    });
     $('#admin-bill-template-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!isAdmin()) return;
+      const cleanedCustomFields = tempTemplateCustomFields
+        .map((f) => ({ id: f.id || uid('cf'), label: (f.label || '').trim() }))
+        .filter((f) => f.label.length > 0);
       state.data.billTemplate = {
         companyName: ($('#tpl-company-name')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.companyName,
         tagline: ($('#tpl-tagline')?.value || '').trim(),
@@ -5972,6 +6046,7 @@
         transportLabel: ($('#tpl-transport-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.transportLabel,
         padiLabel: ($('#tpl-padi-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.padiLabel,
         grandLabel: ($('#tpl-grand-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.grandLabel,
+        customFields: cleanedCustomFields,
         terms: ($('#tpl-terms')?.value || '').trim()
       };
       applyBillTemplate();
@@ -5980,7 +6055,7 @@
     });
     $('#tpl-reset-btn')?.addEventListener('click', () => {
       if (!isAdmin()) return;
-      state.data.billTemplate = { ...DEFAULT_BILL_TEMPLATE };
+      state.data.billTemplate = { ...DEFAULT_BILL_TEMPLATE, customFields: [] };
       populateBillTemplateForm();
       applyBillTemplate();
       saveData();
@@ -6091,7 +6166,11 @@
 
       const transport = Math.max(0, Number(transportInput.value || 0));
       const padi = Math.max(0, Number(padiInput.value || 0));
-      const extrasSum = transport + padi;
+      let customSum = 0;
+      $$('[data-custom-extra]').forEach((inp) => {
+        customSum += Math.max(0, Number(inp.value || 0));
+      });
+      const extrasSum = transport + padi + customSum;
       const grandTotal = productSum + extrasSum;
 
       if ($('#bill-total-feet')) $('#bill-total-feet').textContent = `${totalFeet} ft`;
@@ -6136,10 +6215,15 @@
       el.addEventListener('input', () => recalculateBill(false));
     });
 
+    $('#bill-custom-extras')?.addEventListener('input', () => recalculateBill(false));
+
     $('#quotation-reset-btn')?.addEventListener('click', () => {
       renderSlabs();
       transportInput.value = '';
       padiInput.value = '';
+      $$('[data-custom-extra]').forEach((inp) => {
+        inp.value = '';
+      });
       if ($('#bill-customer-name')) $('#bill-customer-name').value = '';
       if ($('#bill-customer-place')) $('#bill-customer-place').value = '';
       if (dateInput) dateInput.value = toISODateLocal(getTodayLocal());
@@ -6198,6 +6282,10 @@
       lines.push(`${tpl.depthLabel}: Rs. ${productSum.toLocaleString('en-IN')}`);
       if (transport > 0) lines.push(`${tpl.transportLabel}: Rs. ${transport.toLocaleString('en-IN')}`);
       if (padi > 0) lines.push(`${tpl.padiLabel}: Rs. ${padi.toLocaleString('en-IN')}`);
+      tpl.customFields.forEach((f) => {
+        const val = Number($(`[data-custom-extra="${f.id}"]`)?.value || 0);
+        if (val > 0) lines.push(`${f.label}: Rs. ${val.toLocaleString('en-IN')}`);
+      });
       lines.push(`*${tpl.grandLabel}: Rs. ${grand.toLocaleString('en-IN')}*`);
       if (tpl.terms) lines.push('', tpl.terms);
 
@@ -6346,7 +6434,16 @@
         y += 18;
         doc.text(`${tpl.padiLabel}:`, 320, y);
         doc.text(`Rs. ${padi.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
-        y += 22;
+        y += 18;
+        tpl.customFields.forEach((f) => {
+          const val = Number($(`[data-custom-extra="${f.id}"]`)?.value || 0);
+          if (val > 0) {
+            doc.text(`${f.label}:`, 320, y);
+            doc.text(`Rs. ${val.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
+            y += 18;
+          }
+        });
+        y += 4;
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(13);

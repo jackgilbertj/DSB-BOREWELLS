@@ -329,6 +329,7 @@
               <input type="number" id="bill-padi-input" class="form-control form-control-sm bill-num-input" min="0"
                 step="any" placeholder="0">
             </div>
+            <div id="bill-custom-extras"></div>
           </div>
 
           <div class="bill-totals-box">
@@ -989,6 +990,16 @@
                 <div class="form-group">
                   <label for="tpl-grand-label">Grand Total Label</label>
                   <input type="text" id="tpl-grand-label" class="form-control" required>
+                </div>
+                <div class="form-group form-span-2">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                    <label style="margin:0;">Extra Bill Fields (Optional — e.g. Casing, Diesel, Cap)</label>
+                    <button type="button" class="btn btn-secondary btn-sm" id="tpl-add-field-btn">
+                      <i data-lucide="plus"></i>
+                      <span>Add Extra Field</span>
+                    </button>
+                  </div>
+                  <div id="tpl-custom-fields-list" style="display:flex;flex-direction:column;gap:8px;"></div>
                 </div>
                 <div class="form-group form-span-2">
                   <label for="tpl-terms">Terms &amp; Conditions / Footer Note</label>
