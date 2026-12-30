@@ -966,12 +966,11 @@ textarea.form-control {
 }
 
 .login-brand-emblem {
-  width: clamp(160px, 18vw, 230px);
-  height: clamp(160px, 18vw, 230px);
-  border-radius: 50%;
-  object-fit: cover;
+  width: clamp(200px, 24vw, 310px);
+  height: auto;
+  object-fit: contain;
   display: block;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.45));
 }
 
 .brand-lockup {
@@ -986,9 +985,9 @@ textarea.form-control {
 }
 
 .brand-logo-box {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+  width: 48px;
+  height: 36px;
+  border-radius: var(--radius-md);
   background-color: transparent;
   border: none;
   display: inline-flex;
@@ -996,19 +995,17 @@ textarea.form-control {
   justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: var(--shadow-xs);
 }
 
 .brand-logo-box-lg {
-  width: 52px;
-  height: 52px;
+  width: 64px;
+  height: 44px;
 }
 
 .brand-logo-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
+  object-fit: contain;
   display: block;
 }
 
@@ -1054,10 +1051,9 @@ textarea.form-control {
 }
 
 .breadcrumb-logo {
-  width: 20px;
-  height: 20px;
-  object-fit: cover;
-  border-radius: 50%;
+  width: 28px;
+  height: 18px;
+  object-fit: contain;
 }
 
 .feature-icon-logo {
@@ -4122,10 +4118,9 @@ body.role-user [data-admin-only] {
 }
 
 .bill-logo {
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  object-fit: cover;
+  width: 72px;
+  height: 44px;
+  object-fit: contain;
   flex-shrink: 0;
 }
 
@@ -4310,6 +4305,76 @@ body.role-user [data-admin-only] {
   .quotation-page,
   .portal-page {
     padding: var(--space-2);
+  }
+}
+
+@media (max-width: 600px) {
+  .quotation-page {
+    padding: var(--space-1);
+  }
+  .quotation-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .quotation-back-btn {
+    align-self: flex-start;
+  }
+  .quotation-toolbar-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+  .quotation-toolbar-actions .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 40px;
+  }
+  .bill-sheet {
+    padding: 12px;
+    border-radius: var(--radius-lg);
+    gap: var(--space-2);
+  }
+  .bill-table {
+    table-layout: fixed;
+    width: 100%;
+    font-size: 12px;
+  }
+  .bill-table th,
+  .bill-table td {
+    padding: 6px 4px;
+  }
+  .bill-table th:nth-child(1) { width: 31%; }
+  .bill-table th:nth-child(2) { width: 21%; }
+  .bill-table th:nth-child(3) { width: 22%; }
+  .bill-table th:nth-child(4) { width: 26%; }
+  .bill-num-input {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    padding: 6px 4px;
+    font-size: 13.5px;
+  }
+  .bill-pvc-label {
+    gap: 3px;
+    font-size: 11.5px;
+    flex-wrap: wrap;
+  }
+  .bill-pvc-inch {
+    width: 38px;
+    min-width: 34px;
+    padding: 4px 2px;
+    font-size: 12.5px;
+  }
+  .bill-extra-row,
+  .bill-grand-total-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .bill-extra-row .bill-num-input,
+  .bill-grand-input {
+    max-width: 150px;
+    margin-left: auto;
   }
 }
 
