@@ -6425,17 +6425,6 @@
           doc.text(String(rate), 390, y, { align: 'right' });
           doc.text(amt.toLocaleString('en-IN'), 545, y, { align: 'right' });
           y += 18;
-        }
-        const exHrs = Number($('[data-extra-hours]')?.value || 0);
-        const exRate = Number($('[data-extra-rate]')?.value || 0);
-        const exAmt = Number($('[data-extra-amount]')?.value || 0);
-        if (exRate > 0 || exAmt > 0) {
-          productSum += exAmt;
-          doc.text('Extra Hour', 48, y);
-          doc.text(String(exHrs), 260, y, { align: 'right' });
-          doc.text(String(exRate), 390, y, { align: 'right' });
-          doc.text(exAmt.toLocaleString('en-IN'), 545, y, { align: 'right' });
-          y += 18;
         });
         for (let idx = 0; idx < PVC_COUNT; idx += 1) {
           const inch = ($(`[data-pvc-inch="${idx}"]`)?.value || '').trim();
