@@ -56,6 +56,7 @@
     myRequests: [],
     cloudUpdatedAt: 0,
     currentView: 'dashboard',
+    viewHistory: [],
     selectedTruckId: null,
     selectedDriverId: null,
     truckViewMode: 'table', // 'table' | 'cards'
@@ -1157,6 +1158,14 @@
     if (view === 'admin-access' && !isAdmin()) {
       showToast('Admin access only.', 'warning');
       view = 'dashboard';
+    }
+    if (!options.isBack && state.currentView && state.currentView !== view) {
+      state.viewHistory.push({
+        view: state.currentView,
+        selectedTruckId: state.selectedTruckId,
+        selectedDriverId: state.selectedDriverId
+      });
+      if (state.viewHistory.length > 30) state.viewHistory.shift();
     }
     state.currentView = view;
 
@@ -3287,9 +3296,10 @@
     $('#app-view').hidden = false;
     const botRoot = $('#help-bot-root');
     if (botRoot) botRoot.hidden = false;
+    state.viewHistory = [];
     applyRoleUI();
     syncBranding();
-    navigateTo('dashboard');
+    navigateTo('dashboard', { isBack: true });
     startLiveSync();
   }
 
@@ -5876,6 +5886,21 @@
     $('#switch-portal-btn')?.addEventListener('click', () => {
       stopLiveSync();
       showPortalView();
+    });
+    $('#app-back-btn')?.addEventListener('click', () => {
+      if (state.viewHistory && state.viewHistory.length > 0) {
+        const prev = state.viewHistory.pop();
+        navigateTo(prev.view, {
+          isBack: true,
+          truckId: prev.selectedTruckId,
+          driverId: prev.selectedDriverId
+        });
+      } else if (state.currentView !== 'dashboard') {
+        navigateTo('dashboard', { isBack: true });
+      } else {
+        stopLiveSync();
+        showPortalView();
+      }
     });
     $('#quotation-back-btn')?.addEventListener('click', showPortalView);
 
