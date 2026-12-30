@@ -1118,6 +1118,13 @@
     $$('[data-brand-name]').forEach((el) => {
       el.textContent = name;
     });
+    const welcomeEl = $('#sidebar-welcome-line');
+    if (welcomeEl) {
+      const compLabel = isMainAdmin()
+        ? (state.selectedCompanyId && state.selectedCompanyId !== 'all' ? getCompanyById(state.selectedCompanyId).name : 'Super Admin')
+        : (state.data.companyName || getCompanyById((state.auth && state.auth.companyId) || 'comp_dsb').name);
+      welcomeEl.textContent = `Welcome ${compLabel} ! 👋`;
+    }
     const logoSrc = getActiveBrandLogoSrc();
     $$('#portal-view .brand-logo-img, #sidebar .brand-logo-img').forEach((img) => {
       img.src = logoSrc;
