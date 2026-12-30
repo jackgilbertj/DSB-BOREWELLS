@@ -4392,9 +4392,19 @@ body.role-user [data-admin-only] {
     background: #ffffff !important;
   }
   .no-print,
+  #sidebar,
+  .topbar,
   #help-bot-root,
   #toast-container {
     display: none !important;
+  }
+  .app-shell,
+  .app-main,
+  .content-area {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
   }
   .quotation-page {
     padding: 0;
@@ -4841,4 +4851,16 @@ body.role-user [data-admin-only] {
   gap: var(--space-1);
   font-size: 14px;
   color: var(--text-primary);
+}
+
+#main-content > #portal-view,
+#main-content > #quotation-view {
+  min-height: auto;
+  padding: 0;
+  background: transparent;
+}
+
+#main-content > #portal-view .portal-container,
+#main-content > #quotation-view .quotation-shell {
+  max-width: 100%;
 }

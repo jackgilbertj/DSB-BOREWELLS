@@ -932,7 +932,10 @@
           if (!anyModalOpen) {
             syncBranding();
             renderCurrentView();
+            renderPortalCompanies();
             refreshIcons();
+          } else {
+            renderPortalCompanies();
           }
           if (notifyOnChange) {
             showToast('Live fleet data updated from server.', 'info');
@@ -1322,6 +1325,33 @@
     $$('.page-view').forEach((sec) => {
       sec.hidden = true;
     });
+    if ($('#portal-view')) $('#portal-view').hidden = true;
+    if ($('#quotation-view')) $('#quotation-view').hidden = true;
+
+    if (view === 'portal') {
+      if ($('#portal-view')) $('#portal-view').hidden = false;
+      renderPortalCompanies();
+      updateSidebarCounters();
+      renderBreadcrumb();
+      syncBranding();
+      refreshIcons();
+      $$('.nav-item').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-nav') === 'portal');
+      });
+      return;
+    }
+    if (view === 'quotation') {
+      if ($('#quotation-view')) $('#quotation-view').hidden = false;
+      applyBillTemplate();
+      updateSidebarCounters();
+      renderBreadcrumb();
+      syncBranding();
+      refreshIcons();
+      $$('.nav-item').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.getAttribute('data-nav') === 'quotation');
+      });
+      return;
+    }
 
     const target = $(`#view-${view}`);
     if (target) target.hidden = false;
@@ -1366,7 +1396,11 @@
     let html = `<button type="button" class="breadcrumb-link breadcrumb-brand-btn" data-nav="dashboard"><img src="assets/images/dsb-brand-logo.png" alt="" class="breadcrumb-logo" width="20" height="20"><span>${company}</span></button>`;
     const sep = `<span aria-hidden="true">/</span>`;
 
-    if (view === 'companies') {
+    if (view === 'portal') {
+      html += `${sep}<span class="breadcrumb-current">Home</span>`;
+    } else if (view === 'quotation') {
+      html += `${sep}<span class="breadcrumb-current">Quotation / Bill</span>`;
+    } else if (view === 'companies') {
       html += `${sep}<span class="breadcrumb-current">Companies</span>`;
     } else if (view === 'dashboard') {
       html += `${sep}<span class="breadcrumb-current">Dashboard</span>`;
@@ -3518,15 +3552,13 @@
 
   function showPortalView(fromPopState = false) {
     $('#login-view').hidden = true;
-    $('#app-view').hidden = true;
-    if ($('#quotation-view')) $('#quotation-view').hidden = true;
-    if ($('#portal-view')) $('#portal-view').hidden = false;
+    $('#app-view').hidden = false;
     const botRoot = $('#help-bot-root');
-    if (botRoot) botRoot.hidden = true;
+    if (botRoot) botRoot.hidden = false;
     applyRoleUI();
     syncBranding();
-    renderPortalCompanies();
-    refreshIcons();
+    navigateTo('portal', { isBack: true, fromPopState });
+    startLiveSync();
     if (!fromPopState && window.history && window.history.replaceState) {
       window.history.replaceState({ dsbScreen: 'portal' }, '');
     }
@@ -3534,8 +3566,6 @@
 
   function openDocumentsConsole(fromPopState = false, viewOverride = null) {
     $('#login-view').hidden = true;
-    if ($('#portal-view')) $('#portal-view').hidden = true;
-    if ($('#quotation-view')) $('#quotation-view').hidden = true;
     $('#app-view').hidden = false;
     const botRoot = $('#help-bot-root');
     if (botRoot) botRoot.hidden = false;
@@ -3552,12 +3582,13 @@
 
   function openQuotationView(fromPopState = false) {
     $('#login-view').hidden = true;
-    if ($('#portal-view')) $('#portal-view').hidden = true;
-    $('#app-view').hidden = true;
-    if ($('#quotation-view')) $('#quotation-view').hidden = false;
+    $('#app-view').hidden = false;
     const botRoot = $('#help-bot-root');
-    if (botRoot) botRoot.hidden = true;
-    refreshIcons();
+    if (botRoot) botRoot.hidden = false;
+    applyRoleUI();
+    syncBranding();
+    navigateTo('quotation', { isBack: true, fromPopState });
+    startLiveSync();
     if (!fromPopState && window.history && window.history.pushState) {
       window.history.pushState({ dsbScreen: 'quotation' }, '');
     }
@@ -6110,13 +6141,17 @@
         });
         const payload = await res.json();
         if (res.ok && Array.isArray(payload.companies)) {
+          if (payload.updatedAt) state.cloudUpdatedAt = payload.updatedAt;
           state.data.companies = payload.companies;
           if (payload.company && payload.company.id) {
             state.selectedCompanyId = payload.company.id;
+            state.portalCompanyId = payload.company.id;
           }
           populateCompanySelects();
           renderAdminCompanies();
+          renderCompaniesHub();
           renderPortalCompanies();
+          updateSidebarCounters();
           syncBranding();
           renderCurrentView();
           refreshIcons();
@@ -6184,10 +6219,12 @@
         });
         const payload = await res.json();
         if (res.ok && Array.isArray(payload.companies)) {
+          if (payload.updatedAt) state.cloudUpdatedAt = payload.updatedAt;
           state.data.companies = payload.companies;
           populateCompanySelects();
           renderAdminCompanies();
-          if (state.currentView === 'companies') renderCompaniesHub();
+          renderCompaniesHub();
+          renderPortalCompanies();
           refreshIcons();
           const compName = getCompanyById(companyId).name;
           showToast(
@@ -6879,6 +6916,11 @@
   }
 
   function initPortalAndQuotation() {
+    const mc = $('#main-content');
+    if (mc) {
+      if ($('#quotation-view')) mc.prepend($('#quotation-view'));
+      if ($('#portal-view')) mc.prepend($('#portal-view'));
+    }
     applyBillTemplate();
     $('#portal-companies-grid')?.addEventListener('click', (e) => {
       const card = e.target.closest('[data-portal-company]');

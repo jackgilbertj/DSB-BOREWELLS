@@ -685,12 +685,13 @@ export default async function handler(req, res) {
           ...migrated,
           companies: [...migrated.companies, newCompany]
         };
+        const nowTs = Date.now();
         await writeJsonBlob(BLOB_PATH, {
-          updatedAt: Date.now(),
+          updatedAt: nowTs,
           updatedBy: auth.userId,
           data: nextData
         });
-        return res.status(200).json({ ok: true, company: newCompany, companies: nextData.companies });
+        return res.status(200).json({ ok: true, updatedAt: nowTs, company: newCompany, companies: nextData.companies });
       }
 
       if (action === 'toggleCompanyStatus') {
@@ -709,12 +710,13 @@ export default async function handler(req, res) {
           c.id === companyId ? { ...c, disabled } : c
         );
         const nextData = { ...migrated, companies: nextCompanies };
+        const nowTs = Date.now();
         await writeJsonBlob(BLOB_PATH, {
-          updatedAt: Date.now(),
+          updatedAt: nowTs,
           updatedBy: auth.userId,
           data: nextData
         });
-        return res.status(200).json({ ok: true, companies: nextCompanies });
+        return res.status(200).json({ ok: true, updatedAt: nowTs, companies: nextCompanies });
       }
 
       if (action === 'deleteCompany') {
