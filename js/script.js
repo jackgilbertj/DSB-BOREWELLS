@@ -1206,6 +1206,18 @@
     renderBreadcrumb();
     renderCurrentView();
     window.scrollTo({ top: 0, behavior: 'auto' });
+
+    if (!options.isBack && !options.fromPopState && window.history && window.history.pushState) {
+      window.history.pushState(
+        {
+          dsbScreen: 'app',
+          view,
+          truckId: state.selectedTruckId,
+          driverId: state.selectedDriverId
+        },
+        ''
+      );
+    }
   }
 
   function renderBreadcrumb() {
@@ -3279,7 +3291,7 @@
   /* -------------------------------------------------------------------
      LOGIN & LOGOUT FLOW
      ------------------------------------------------------------------- */
-  function showPortalView() {
+  function showPortalView(fromPopState = false) {
     $('#login-view').hidden = true;
     $('#app-view').hidden = true;
     if ($('#quotation-view')) $('#quotation-view').hidden = true;
@@ -3289,9 +3301,12 @@
     applyRoleUI();
     syncBranding();
     refreshIcons();
+    if (!fromPopState && window.history && window.history.replaceState) {
+      window.history.replaceState({ dsbScreen: 'portal' }, '');
+    }
   }
 
-  function openDocumentsConsole() {
+  function openDocumentsConsole(fromPopState = false) {
     $('#login-view').hidden = true;
     if ($('#portal-view')) $('#portal-view').hidden = true;
     if ($('#quotation-view')) $('#quotation-view').hidden = true;
@@ -3301,11 +3316,14 @@
     state.viewHistory = [];
     applyRoleUI();
     syncBranding();
-    navigateTo('dashboard', { isBack: true });
+    navigateTo('dashboard', { isBack: true, fromPopState });
     startLiveSync();
+    if (!fromPopState && window.history && window.history.pushState) {
+      window.history.pushState({ dsbScreen: 'app', view: 'dashboard' }, '');
+    }
   }
 
-  function openQuotationView() {
+  function openQuotationView(fromPopState = false) {
     $('#login-view').hidden = true;
     if ($('#portal-view')) $('#portal-view').hidden = true;
     $('#app-view').hidden = true;
@@ -3313,6 +3331,9 @@
     const botRoot = $('#help-bot-root');
     if (botRoot) botRoot.hidden = true;
     refreshIcons();
+    if (!fromPopState && window.history && window.history.pushState) {
+      window.history.pushState({ dsbScreen: 'quotation' }, '');
+    }
   }
 
   function showAppView() {
@@ -6385,6 +6406,33 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && isAuthenticated()) {
         syncFromCloud(true);
+      }
+    });
+
+    // Handle mobile hardware/gesture Back button inside installed web app (PWA)
+    window.addEventListener('popstate', (ev) => {
+      if (!isAuthenticated()) return;
+      const openModalEl = $$('.modal-overlay').find((m) => !m.hidden);
+      if (openModalEl) {
+        closeModal(openModalEl.id);
+        return;
+      }
+      const st = ev.state;
+      if (!st || st.dsbScreen === 'portal') {
+        stopLiveSync();
+        showPortalView(true);
+      } else if (st.dsbScreen === 'quotation') {
+        openQuotationView(true);
+      } else if (st.dsbScreen === 'app') {
+        if ($('#app-view')?.hidden) {
+          openDocumentsConsole(true);
+        }
+        navigateTo(st.view || 'dashboard', {
+          isBack: true,
+          fromPopState: true,
+          truckId: st.truckId,
+          driverId: st.driverId
+        });
       }
     });
 
