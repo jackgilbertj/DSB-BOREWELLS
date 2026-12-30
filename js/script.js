@@ -6014,7 +6014,7 @@
 
       lines.push('-------------------------');
       lines.push(`Total Feet: ${totalFeet} ft`);
-      lines.push(`Product Sum: Rs. ${productSum.toLocaleString('en-IN')}`);
+      lines.push(`Depth Total Cost: Rs. ${productSum.toLocaleString('en-IN')}`);
       if (transport > 0) lines.push(`Transport: Rs. ${transport.toLocaleString('en-IN')}`);
       if (padi > 0) lines.push(`Padi: Rs. ${padi.toLocaleString('en-IN')}`);
       lines.push(`*Grand Total: Rs. ${grand.toLocaleString('en-IN')}*`);
@@ -6141,7 +6141,7 @@
 
         doc.text(`Total Feet: ${totalFeet} ft`, 320, y);
         y += 18;
-        doc.text(`Total Product Sum:`, 320, y);
+        doc.text(`Depth Total Cost:`, 320, y);
         doc.text(`Rs. ${productSum.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
         y += 18;
         doc.text(`Transport:`, 320, y);
