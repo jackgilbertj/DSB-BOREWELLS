@@ -198,7 +198,38 @@
         </div>
       </header>
 
-      <div class="portal-cards-grid">
+      <div id="portal-admin-companies-stage" hidden>
+        <div class="portal-stage-bar">
+          <div>
+            <h2 class="portal-stage-title">Registered Companies (<span id="portal-companies-count">1</span>)</h2>
+            <p class="portal-stage-sub">Select a company to open its Quotation / Bill or Documents</p>
+          </div>
+          <div class="portal-stage-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="portal-go-admin-access-btn">
+              <i data-lucide="shield-check"></i>
+              <span>Admin Access</span>
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="portal-add-company-btn">
+              <i data-lucide="plus"></i>
+              <span>Add Company</span>
+            </button>
+          </div>
+        </div>
+        <div id="portal-companies-grid" class="companies-hub-grid"></div>
+      </div>
+
+      <div id="portal-company-selected-bar" class="portal-selected-bar" hidden>
+        <button type="button" class="btn btn-secondary btn-sm" id="portal-back-to-companies-btn">
+          <i data-lucide="arrow-left"></i>
+          <span>All Companies</span>
+        </button>
+        <div class="portal-selected-info">
+          <span class="cell-sub">Selected Company:</span>
+          <strong id="portal-selected-company-name">DSB Borewells</strong>
+        </div>
+      </div>
+
+      <div class="portal-cards-grid" id="portal-cards-grid">
         <button type="button" class="portal-choice-card" id="portal-choose-quotation">
           <span class="portal-choice-icon kpi-icon-amber">
             <i data-lucide="receipt"></i>

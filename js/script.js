@@ -51,6 +51,7 @@
       drivers: []
     },
     selectedCompanyId: 'all',
+    portalCompanyId: null,
     auth: null,
     loginLogs: [],
     accounts: [],
@@ -3442,6 +3443,79 @@
   /* -------------------------------------------------------------------
      LOGIN & LOGOUT FLOW
      ------------------------------------------------------------------- */
+  function renderPortalCompanies() {
+    const stage = $('#portal-admin-companies-stage');
+    const selectedBar = $('#portal-company-selected-bar');
+    const cardsGrid = $('#portal-cards-grid');
+    if (!stage || !selectedBar || !cardsGrid) return;
+
+    if (!isMainAdmin()) {
+      stage.hidden = true;
+      selectedBar.hidden = true;
+      cardsGrid.hidden = false;
+      return;
+    }
+
+    const companies = (state.data.companies && state.data.companies.length > 0)
+      ? state.data.companies
+      : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB', disabled: false }];
+
+    if (state.portalCompanyId && !companies.some((c) => c.id === state.portalCompanyId)) {
+      state.portalCompanyId = null;
+    }
+
+    if (state.portalCompanyId) {
+      stage.hidden = true;
+      selectedBar.hidden = false;
+      cardsGrid.hidden = false;
+      if ($('#portal-selected-company-name')) {
+        $('#portal-selected-company-name').textContent = getCompanyById(state.portalCompanyId).name;
+      }
+      return;
+    }
+
+    stage.hidden = false;
+    selectedBar.hidden = true;
+    cardsGrid.hidden = true;
+    if ($('#portal-companies-count')) {
+      $('#portal-companies-count').textContent = String(companies.length);
+    }
+
+    const grid = $('#portal-companies-grid');
+    if (!grid) return;
+    const trucks = state.data.trucks || [];
+    const accounts = state.accounts || [];
+
+    grid.innerHTML = companies
+      .map((c) => {
+        const isDisabled = Boolean(c.disabled);
+        const vCount = trucks.filter((t) => (t.companyId || 'comp_dsb') === c.id).length;
+        const uCount = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id).length;
+        const statusBadge = isDisabled
+          ? `<span class="status-badge status-expired"><span class="status-dot"></span>Disabled</span>`
+          : `<span class="status-badge status-valid"><span class="status-dot"></span>Active</span>`;
+        return `<article class="company-hub-card ${isDisabled ? 'is-disabled' : ''}" data-portal-company="${escapeHtml(c.id)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(c.name)}">
+          <div>
+            <div class="company-hub-top">
+              <div>
+                <h2 class="company-hub-name">${escapeHtml(c.name)}</h2>
+                <span class="company-badge" style="margin-top:4px;">${escapeHtml(c.code || 'CMP')}</span>
+              </div>
+              ${statusBadge}
+            </div>
+            <div class="company-hub-meta" style="margin-top:12px;">
+              <span><i data-lucide="truck" style="width:14px;height:14px;vertical-align:-2px;"></i> ${vCount} ${vCount === 1 ? 'Vehicle' : 'Vehicles'}</span>
+              <span><i data-lucide="users" style="width:14px;height:14px;vertical-align:-2px;"></i> ${uCount} ${uCount === 1 ? 'User' : 'Users'}</span>
+            </div>
+          </div>
+          <div class="company-hub-actions">
+            <span class="btn btn-secondary btn-sm">Open Company →</span>
+          </div>
+        </article>`;
+      })
+      .join('');
+  }
+
   function showPortalView(fromPopState = false) {
     $('#login-view').hidden = true;
     $('#app-view').hidden = true;
@@ -3451,13 +3525,14 @@
     if (botRoot) botRoot.hidden = true;
     applyRoleUI();
     syncBranding();
+    renderPortalCompanies();
     refreshIcons();
     if (!fromPopState && window.history && window.history.replaceState) {
       window.history.replaceState({ dsbScreen: 'portal' }, '');
     }
   }
 
-  function openDocumentsConsole(fromPopState = false) {
+  function openDocumentsConsole(fromPopState = false, viewOverride = null) {
     $('#login-view').hidden = true;
     if ($('#portal-view')) $('#portal-view').hidden = true;
     if ($('#quotation-view')) $('#quotation-view').hidden = true;
@@ -3467,7 +3542,7 @@
     state.viewHistory = [];
     applyRoleUI();
     syncBranding();
-    const initialView = isMainAdmin() ? 'companies' : 'dashboard';
+    const initialView = viewOverride || (isMainAdmin() && !state.portalCompanyId ? 'companies' : 'dashboard');
     navigateTo(initialView, { isBack: true, fromPopState });
     startLiveSync();
     if (!fromPopState && window.history && window.history.pushState) {
@@ -6041,6 +6116,7 @@
           }
           populateCompanySelects();
           renderAdminCompanies();
+          renderPortalCompanies();
           syncBranding();
           renderCurrentView();
           refreshIcons();
@@ -6804,11 +6880,44 @@
 
   function initPortalAndQuotation() {
     applyBillTemplate();
+    $('#portal-companies-grid')?.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-portal-company]');
+      if (!card || !isMainAdmin()) return;
+      const cid = card.getAttribute('data-portal-company');
+      state.portalCompanyId = cid;
+      state.selectedCompanyId = cid;
+      if ($('#admin-company-filter')) $('#admin-company-filter').value = cid;
+      renderPortalCompanies();
+      syncBranding();
+      refreshIcons();
+    });
+
+    $('#portal-back-to-companies-btn')?.addEventListener('click', () => {
+      if (!isMainAdmin()) return;
+      state.portalCompanyId = null;
+      state.selectedCompanyId = 'all';
+      if ($('#admin-company-filter')) $('#admin-company-filter').value = 'all';
+      renderPortalCompanies();
+      syncBranding();
+      refreshIcons();
+    });
+
+    $('#portal-add-company-btn')?.addEventListener('click', () => {
+      if (!isMainAdmin()) return;
+      $('#company-modal-form')?.reset();
+      openModal('company-modal');
+    });
+
+    $('#portal-go-admin-access-btn')?.addEventListener('click', () => {
+      if (!isMainAdmin()) return;
+      openDocumentsConsole(false, 'admin-access');
+    });
+
     $('#portal-choose-quotation')?.addEventListener('click', () => {
       populateCompanySelects();
       if ($('#bill-company-select') && isMainAdmin()) {
-        $('#bill-company-select').value =
-          state.selectedCompanyId && state.selectedCompanyId !== 'all' ? state.selectedCompanyId : 'comp_dsb';
+        const cid = state.portalCompanyId || (state.selectedCompanyId && state.selectedCompanyId !== 'all' ? state.selectedCompanyId : 'comp_dsb');
+        $('#bill-company-select').value = cid;
       }
       applyBillTemplate();
       openQuotationView(false);
