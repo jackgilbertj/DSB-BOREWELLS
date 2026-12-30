@@ -802,6 +802,12 @@
     if (portalQuot) {
       portalQuot.hidden = !mainAdmin && !getUserPerm('viewQuotation');
     }
+    $$('[data-action="open-add-truck"]').forEach((btn) => {
+      btn.hidden = !(mainAdmin || getUserPerm('addVehicles'));
+    });
+    $$('[data-action="open-add-driver"]').forEach((btn) => {
+      btn.hidden = !(mainAdmin || getUserPerm('addDrivers'));
+    });
     const quotEditBtn = $('#quotation-edit-template-btn');
     if (quotEditBtn) {
       quotEditBtn.hidden = !(mainAdmin || getUserPerm('editTemplate'));
@@ -2082,19 +2088,22 @@
           <i data-lucide="arrow-left"></i>
           <span>Back to Trucks</span>
         </button>
-        <div class="page-actions" data-admin-only>
-          <button type="button" class="btn btn-secondary btn-sm" data-quick-docs="${escapeHtml(truck.id)}">
+        <div class="page-actions">
+          ${isMainAdmin() ? `<button type="button" class="btn btn-secondary btn-sm" data-quick-docs="${escapeHtml(truck.id)}">
             <i data-lucide="file-pen-line"></i>
             <span>Update Documents</span>
-          </button>
-          <button type="button" class="btn btn-primary btn-sm" data-edit-truck="${escapeHtml(truck.id)}">
+          </button>` : ''}
+          ${isMainAdmin() || getUserPerm('addVehicles') ? `<button type="button" class="btn btn-primary btn-sm" data-edit-truck="${escapeHtml(truck.id)}">
             <i data-lucide="pencil"></i>
             <span>Edit Truck</span>
-          </button>
-          <button type="button" class="btn btn-danger-outline btn-sm" data-delete-truck="${escapeHtml(truck.id)}">
+          </button>` : ''}
+          ${isMainAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-truck="${escapeHtml(truck.id)}">
             <i data-lucide="trash-2"></i>
             <span>Delete</span>
-          </button>
+          </button>` : `<button type="button" class="btn btn-danger-outline btn-sm" data-request-delete-truck="${escapeHtml(truck.id)}">
+            <i data-lucide="trash-2"></i>
+            <span>Request Delete</span>
+          </button>`}
         </div>
       </div>
 
@@ -2466,14 +2475,17 @@
           <span>Back to Drivers</span>
         </button>
         <div class="page-actions">
-          <button type="button" class="btn btn-primary btn-sm" data-admin-only data-edit-driver="${escapeHtml(driver.id)}">
+          ${isMainAdmin() || getUserPerm('addDrivers') ? `<button type="button" class="btn btn-primary btn-sm" data-edit-driver="${escapeHtml(driver.id)}">
             <i data-lucide="pencil"></i>
             <span>Edit Driver</span>
-          </button>
-          <button type="button" class="btn btn-danger-outline btn-sm" data-admin-only data-delete-driver="${escapeHtml(driver.id)}">
+          </button>` : ''}
+          ${isMainAdmin() ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-driver="${escapeHtml(driver.id)}">
             <i data-lucide="trash-2"></i>
             <span>Delete</span>
-          </button>
+          </button>` : `<button type="button" class="btn btn-danger-outline btn-sm" data-request-delete-driver="${escapeHtml(driver.id)}">
+            <i data-lucide="trash-2"></i>
+            <span>Request Delete</span>
+          </button>`}
         </div>
       </div>
 
@@ -3111,15 +3123,56 @@
     if (id) {
       const idx = state.data.trucks.findIndex((t) => t.id === id);
       if (idx !== -1) state.data.trucks[idx] = payload;
-      showToast(`Updated truck ${plate}.`);
     } else {
       state.data.trucks.unshift(payload);
-      showToast(`Added truck ${plate}.`);
     }
 
-    if (saveData()) {
-      closeModal('truck-modal');
-      renderCurrentView();
+    if (isMainAdmin()) {
+      if (saveData()) {
+        sendArchiveLog({
+          entityType: id ? 'edited_vehicle' : 'added_vehicle',
+          companyId: payload.companyId,
+          companyName: getCompanyById(payload.companyId).name,
+          label: `${plate} (${name})`,
+          details: `${id ? 'Edited' : 'Added'} ${payload.type}`
+        });
+        showToast(id ? `Updated truck ${plate}.` : `Added truck ${plate}.`);
+        closeModal('truck-modal');
+        renderCurrentView();
+      }
+    } else {
+      saveCompanyItemToCloud('vehicle', payload).then((ok) => {
+        if (ok) {
+          showToast(id ? `Updated truck ${plate}.` : `Added truck ${plate}.`);
+          closeModal('truck-modal');
+          renderCurrentView();
+        }
+      });
+    }
+  }
+
+  async function saveCompanyItemToCloud(itemType, item) {
+    if (!state.auth || !state.auth.token) return false;
+    try {
+      const res = await fetch('/api/fleet', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Basic ${state.auth.token}`
+        },
+        body: JSON.stringify({ action: 'saveCompanyFleetItem', itemType, item })
+      });
+      const payload = await res.json();
+      if (res.ok) {
+        if (payload.updatedAt) state.cloudUpdatedAt = payload.updatedAt;
+        return true;
+      }
+      showToast((payload && payload.error) || 'Could not save to server.', 'error');
+      return false;
+    } catch (err) {
+      console.warn('Scoped save failed:', err);
+      showToast('Offline: could not save to server.', 'error');
+      return false;
     }
   }
 
@@ -3292,6 +3345,7 @@
 
     const payload = {
       id: id || uid('drv'),
+      companyId: (id ? getDriverById(id)?.companyId : null) || (isMainAdmin() && state.selectedCompanyId !== 'all' ? state.selectedCompanyId : null) || (state.auth && state.auth.companyId) || 'comp_dsb',
       name,
       phone,
       licenceNumber,
@@ -3308,15 +3362,31 @@
     if (id) {
       const idx = state.data.drivers.findIndex((d) => d.id === id);
       if (idx !== -1) state.data.drivers[idx] = payload;
-      showToast(`Updated driver ${name}.`);
     } else {
       state.data.drivers.unshift(payload);
-      showToast(`Added driver ${name}.`);
     }
 
-    if (saveData()) {
-      closeModal('driver-modal');
-      renderCurrentView();
+    if (isMainAdmin()) {
+      if (saveData()) {
+        sendArchiveLog({
+          entityType: id ? 'edited_driver' : 'added_driver',
+          companyId: payload.companyId,
+          companyName: getCompanyById(payload.companyId).name,
+          label: name,
+          details: `${id ? 'Edited' : 'Added'} driver (${licenceNumber})`
+        });
+        showToast(id ? `Updated driver ${name}.` : `Added driver ${name}.`);
+        closeModal('driver-modal');
+        renderCurrentView();
+      }
+    } else {
+      saveCompanyItemToCloud('driver', payload).then((ok) => {
+        if (ok) {
+          showToast(id ? `Updated driver ${name}.` : `Added driver ${name}.`);
+          closeModal('driver-modal');
+          renderCurrentView();
+        }
+      });
     }
   }
 
@@ -4217,7 +4287,8 @@
       if (editTruckBtn) {
         e.stopPropagation();
         if (!isAdmin()) {
-          showToast('View-only mode: Only Admin can edit.', 'warning');
+        if (!isMainAdmin() && !getUserPerm('addVehicles')) {
+          showToast('Add/Edit Vehicles access is disabled for your account.', 'warning');
           return;
         }
         openTruckModal(editTruckBtn.getAttribute('data-edit-truck'));
@@ -4226,18 +4297,63 @@
       const delTruckBtn = target.closest('[data-delete-truck]');
       if (delTruckBtn) {
         e.stopPropagation();
-        if (!isAdmin()) {
-          showToast('View-only mode: Only Admin can edit.', 'warning');
+        if (!isMainAdmin()) {
+          showToast('Only Super Admin (Jack) can delete directly. Use Request Delete.', 'warning');
           return;
         }
         deleteTruck(delTruckBtn.getAttribute('data-delete-truck'));
         return;
       }
+      const reqDelTruckBtn = target.closest('[data-request-delete-truck]');
+      if (reqDelTruckBtn) {
+        e.stopPropagation();
+        const tid = reqDelTruckBtn.getAttribute('data-request-delete-truck');
+        const trk = getTruckById(tid);
+        if (!trk || !state.auth || !state.auth.token) return;
+        openConfirm({
+          title: `Request Delete ${trk.plate}?`,
+          message: `Send a delete request for "${trk.name}" (${trk.plate}) to Super Admin (Jack)? It will be deleted once Jack approves.`,
+          confirmText: 'Send Delete Request',
+          isDanger: true,
+          onConfirm: async () => {
+            try {
+              const res = await fetch('/api/fleet', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Basic ${state.auth.token}`
+                },
+                body: JSON.stringify({
+                  action: 'submitRequest',
+                  request: {
+                    docType: 'delete_request',
+                    targetEntityType: 'vehicle',
+                    targetEntityId: trk.id,
+                    targetVehicleId: trk.id,
+                    newPlate: trk.plate,
+                    companyName: getCompanyById(trk.companyId || 'comp_dsb').name,
+                    notes: `Delete request for ${trk.plate} (${trk.name})`
+                  }
+                })
+              });
+              if (res.ok) {
+                showToast(`Delete request for ${trk.plate} sent to Super Admin (Jack)!`);
+              } else {
+                const p = await res.json();
+                showToast((p && p.error) || 'Could not send delete request.', 'error');
+              }
+            } catch {
+              showToast('Offline: could not send delete request.', 'error');
+            }
+          }
+        });
+        return;
+      }
       const editDriverBtn = target.closest('[data-edit-driver]');
       if (editDriverBtn) {
         e.stopPropagation();
-        if (!isAdmin()) {
-          showToast('View-only mode: Only Admin can edit.', 'warning');
+        if (!isMainAdmin() && !getUserPerm('addDrivers')) {
+          showToast('Add/Edit Drivers access is disabled for your account.', 'warning');
           return;
         }
         openDriverModal(editDriverBtn.getAttribute('data-edit-driver'));
@@ -4246,11 +4362,55 @@
       const delDriverBtn = target.closest('[data-delete-driver]');
       if (delDriverBtn) {
         e.stopPropagation();
-        if (!isAdmin()) {
-          showToast('View-only mode: Only Admin can edit.', 'warning');
+        if (!isMainAdmin()) {
+          showToast('Only Super Admin (Jack) can delete directly. Use Request Delete.', 'warning');
           return;
         }
         deleteDriver(delDriverBtn.getAttribute('data-delete-driver'));
+        return;
+      }
+      const reqDelDriverBtn = target.closest('[data-request-delete-driver]');
+      if (reqDelDriverBtn) {
+        e.stopPropagation();
+        const did = reqDelDriverBtn.getAttribute('data-request-delete-driver');
+        const drv = getDriverById(did);
+        if (!drv || !state.auth || !state.auth.token) return;
+        openConfirm({
+          title: `Request Delete ${drv.name}?`,
+          message: `Send a delete request for driver "${drv.name}" to Super Admin (Jack)? It will be deleted once Jack approves.`,
+          confirmText: 'Send Delete Request',
+          isDanger: true,
+          onConfirm: async () => {
+            try {
+              const res = await fetch('/api/fleet', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Basic ${state.auth.token}`
+                },
+                body: JSON.stringify({
+                  action: 'submitRequest',
+                  request: {
+                    docType: 'delete_request',
+                    targetEntityType: 'driver',
+                    targetEntityId: drv.id,
+                    driverName: drv.name,
+                    companyName: getCompanyById(drv.companyId || 'comp_dsb').name,
+                    notes: `Delete request for driver ${drv.name}`
+                  }
+                })
+              });
+              if (res.ok) {
+                showToast(`Delete request for ${drv.name} sent to Super Admin (Jack)!`);
+              } else {
+                const p = await res.json();
+                showToast((p && p.error) || 'Could not send delete request.', 'error');
+              }
+            } catch {
+              showToast('Offline: could not send delete request.', 'error');
+            }
+          }
+        });
         return;
       }
       const unassignBtn = target.closest('[data-unassign-driver]');
@@ -5571,6 +5731,7 @@
     }
 
     const typeLabels = {
+      delete_request: 'DELETE REQUEST',
       insurance: 'Insurance Policy',
       rc: 'Registration Certificate (RC)',
       driver_licence: 'Driver Licence',
@@ -6885,7 +7046,33 @@
       if (!req) return;
 
       if (approveBtn) {
-        if (req.docType === 'driver_licence') {
+        if (req.docType === 'delete_request') {
+          if (req.targetEntityType === 'driver') {
+            const drv = getDriverById(req.targetEntityId);
+            state.data.drivers = state.data.drivers.filter((d) => d.id !== req.targetEntityId);
+            sendArchiveLog({
+              entityType: 'deleted_driver',
+              companyId: req.companyId || 'comp_dsb',
+              companyName: getCompanyById(req.companyId || 'comp_dsb').name,
+              label: drv ? drv.name : (req.driverName || req.targetEntityId),
+              details: `Approved delete request from ${req.submittedBy}`
+            });
+          } else {
+            const trk = getTruckById(req.targetEntityId);
+            state.data.trucks = state.data.trucks.filter((t) => t.id !== req.targetEntityId);
+            state.data.drivers.forEach((d) => {
+              if (d.assignedTruckId === req.targetEntityId) d.assignedTruckId = '';
+            });
+            sendArchiveLog({
+              entityType: 'deleted_vehicle',
+              companyId: req.companyId || 'comp_dsb',
+              companyName: getCompanyById(req.companyId || 'comp_dsb').name,
+              label: trk ? `${trk.plate} (${trk.name})` : (req.newPlate || req.targetEntityId),
+              details: `Approved delete request from ${req.submittedBy}`
+            });
+          }
+          saveData();
+        } else if (req.docType === 'driver_licence') {
           state.data.drivers.unshift({
             id: uid('drv'),
             name: req.driverName || 'New Driver',

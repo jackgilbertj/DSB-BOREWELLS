@@ -461,15 +461,16 @@ export default async function handler(req, res) {
       const action = body && body.action;
 
       if (action === 'submitRequest') {
-        if (!isMainAdmin && !userPermissions.addDocuments) {
-          return res.status(403).json({ error: 'Add Documents access is disabled for your account.' });
-        }
         const reqData = body.request;
         if (!reqData || !reqData.docType) {
-          return res.status(400).json({ error: 'Invalid document submission' });
+          return res.status(400).json({ error: 'Invalid submission' });
+        }
+        const isDeleteReq = reqData.docType === 'delete_request';
+        if (!isDeleteReq && !isMainAdmin && !userPermissions.addDocuments) {
+          return res.status(403).json({ error: 'Add Documents access is disabled for your account.' });
         }
         if (auth.role === 'user' && !userPermissions.viewAllCompanyVehicles && reqData.targetVehicleId && !userAllocatedIds.has(reqData.targetVehicleId)) {
-          return res.status(403).json({ error: 'You can only submit documents for your allocated vehicles' });
+          return res.status(403).json({ error: 'You can only submit requests for your allocated vehicles' });
         }
         const existing = (await readJsonBlob(PENDING_REQUESTS_PATH)) || [];
         const list = Array.isArray(existing) ? existing : [];
@@ -480,6 +481,8 @@ export default async function handler(req, res) {
           submittedBy: auth.userId,
           submittedAt: Date.now(),
           docType: reqData.docType,
+          targetEntityType: reqData.targetEntityType || '',
+          targetEntityId: reqData.targetEntityId || '',
           targetVehicleId: reqData.targetVehicleId || '',
           newPlate: reqData.newPlate || '',
           newVehicleType: reqData.newVehicleType || 'Borewell Rig Truck',
@@ -494,9 +497,102 @@ export default async function handler(req, res) {
         };
         const updated = [item, ...list].slice(0, 100);
         await writeJsonBlob(PENDING_REQUESTS_PATH, updated);
+        await appendArchiveLog({
+          entityType: isDeleteReq ? 'delete_request' : 'document',
+          companyId: userCompanyId || DEFAULT_COMPANY_ID,
+          companyName: reqData.companyName || '',
+          label: isDeleteReq ? (reqData.newPlate || reqData.driverName || 'Delete Request') : `${reqData.docType} (${reqData.newPlate || reqData.driverName || 'Vehicle'})`,
+          details: isDeleteReq
+            ? `Requested delete of ${reqData.targetEntityType || 'item'}: ${reqData.notes || ''}`
+            : `Submitted document request for Admin approval`
+        });
         return res.status(200).json({
           ok: true,
           request: { ...item, attachment: item.attachment ? { name: item.attachment.name, size: item.attachment.size } : null }
+        });
+      }
+
+      if (action === 'saveCompanyFleetItem') {
+        const itemType = body.itemType === 'driver' ? 'driver' : 'vehicle';
+        const item = body.item && typeof body.item === 'object' ? body.item : null;
+        if (!item || !item.id) {
+          return res.status(400).json({ error: 'Invalid fleet item payload' });
+        }
+        if (itemType === 'vehicle' && !isMainAdmin && !userPermissions.addVehicles) {
+          return res.status(403).json({ error: 'Add / Edit Vehicles access is disabled for your account.' });
+        }
+        if (itemType === 'driver' && !isMainAdmin && !userPermissions.addDrivers) {
+          return res.status(403).json({ error: 'Add / Edit Drivers access is disabled for your account.' });
+        }
+
+        const stored = await readJsonBlob(BLOB_PATH);
+        const { data: migrated } = migrateFleetData(stored ? stored.data : {});
+        const targetCompanyId = isMainAdmin ? (item.companyId || DEFAULT_COMPANY_ID) : userCompanyId;
+        const targetComp = migrated.companies.find((c) => c.id === targetCompanyId) || DEFAULT_COMPANY;
+        const cleanItem = { ...item, companyId: targetCompanyId };
+
+        let nextTrucks = migrated.trucks;
+        let nextDrivers = migrated.drivers;
+        let isEdit = false;
+
+        if (itemType === 'vehicle') {
+          const idx = migrated.trucks.findIndex((t) => t.id === cleanItem.id);
+          if (idx !== -1) {
+            if (!isMainAdmin && migrated.trucks[idx].companyId !== userCompanyId) {
+              return res.status(403).json({ error: 'Cannot edit vehicles in another company' });
+            }
+            isEdit = true;
+            nextTrucks = migrated.trucks.map((t) => (t.id === cleanItem.id ? cleanItem : t));
+          } else {
+            nextTrucks = [cleanItem, ...migrated.trucks];
+            if (!isMainAdmin && currentAccount && !userAllocatedIds.has(cleanItem.id)) {
+              const nextUsers = {
+                ...authConfig.users,
+                [auth.userId]: {
+                  ...currentAccount,
+                  allocatedVehicleIds: [...currentAccount.allocatedVehicleIds, cleanItem.id]
+                }
+              };
+              await writeJsonBlob(AUTH_CONFIG_PATH, {
+                users: nextUsers,
+                deletedUsers: authConfig.deletedUsers,
+                revokedBefore: authConfig.revokedBefore
+              });
+            }
+          }
+        } else {
+          const idx = migrated.drivers.findIndex((d) => d.id === cleanItem.id);
+          if (idx !== -1) {
+            if (!isMainAdmin && migrated.drivers[idx].companyId !== userCompanyId) {
+              return res.status(403).json({ error: 'Cannot edit drivers in another company' });
+            }
+            isEdit = true;
+            nextDrivers = migrated.drivers.map((d) => (d.id === cleanItem.id ? cleanItem : d));
+          } else {
+            nextDrivers = [cleanItem, ...migrated.drivers];
+          }
+        }
+
+        const nowTs = Date.now();
+        const nextData = { ...migrated, trucks: nextTrucks, drivers: nextDrivers };
+        await writeJsonBlob(BLOB_PATH, {
+          updatedAt: nowTs,
+          updatedBy: auth.userId,
+          data: nextData
+        });
+
+        await appendArchiveLog({
+          entityType: isEdit ? `edited_${itemType}` : `added_${itemType}`,
+          companyId: targetCompanyId,
+          companyName: targetComp.name,
+          label: itemType === 'vehicle' ? `${cleanItem.plate} (${cleanItem.name})` : cleanItem.name,
+          details: `${isEdit ? 'Edited' : 'Added'} ${itemType}`
+        });
+
+        return res.status(200).json({
+          ok: true,
+          updatedAt: nowTs,
+          item: cleanItem
         });
       }
 
@@ -516,6 +612,13 @@ export default async function handler(req, res) {
           users: nextUsers,
           deletedUsers: authConfig.deletedUsers,
           revokedBefore: authConfig.revokedBefore
+        });
+        await appendArchiveLog({
+          entityType: 'password',
+          companyId: userCompanyId || DEFAULT_COMPANY_ID,
+          companyName: '',
+          label: auth.userId,
+          details: 'User changed their own password'
         });
         return res.status(200).json({ ok: true });
       }
@@ -599,13 +702,23 @@ export default async function handler(req, res) {
           billTemplates: nextTemplates,
           ...(targetCompanyId === DEFAULT_COMPANY_ID ? { billTemplate: tpl } : {})
         };
+        const nowTs = Date.now();
         await writeJsonBlob(BLOB_PATH, {
-          updatedAt: Date.now(),
+          updatedAt: nowTs,
           updatedBy: auth.userId,
           data: nextData
         });
+        const compObj = migrated.companies.find((c) => c.id === targetCompanyId);
+        await appendArchiveLog({
+          entityType: 'template',
+          companyId: targetCompanyId,
+          companyName: compObj ? compObj.name : targetCompanyId,
+          label: `${compObj ? compObj.name : targetCompanyId} Bill Template`,
+          details: `Updated bill template (${(tpl.rows || []).length} rows)`
+        });
         return res.status(200).json({
           ok: true,
+          updatedAt: nowTs,
           billTemplates: isMainAdmin ? nextTemplates : { [targetCompanyId]: tpl },
           billTemplate: tpl
         });
