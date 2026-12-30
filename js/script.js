@@ -5986,7 +5986,7 @@
       saveData();
       showToast('Bill template reset to default.', 'info');
     });
-    $('#portal-choose-documents')?.addEventListener('click', openDocumentsConsole);
+    $('#portal-choose-documents')?.addEventListener('click', () => openDocumentsConsole(false));
     $('#portal-logout-btn')?.addEventListener('click', () => {
       clearAuth();
       showLoginView();
@@ -6011,7 +6011,7 @@
         showPortalView();
       }
     });
-    $('#quotation-back-btn')?.addEventListener('click', showPortalView);
+    $('#quotation-back-btn')?.addEventListener('click', () => showPortalView(false));
 
     const tbody = $('#bill-slabs-tbody');
     const transportInput = $('#bill-transport-input');
