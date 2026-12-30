@@ -474,11 +474,19 @@
           <p class="nav-section-label">Admin Access</p>
           <ul class="nav-list">
             <li>
-              <button type="button" class="nav-item" data-nav="admin-access">
+              <button type="button" class="nav-item" data-nav="admin-access" data-admin-subnav="all">
                 <i data-lucide="shield-check"></i>
                 <span>Admin Access</span>
                 <span class="nav-alert-badge" id="nav-pending-requests-badge" hidden>0</span>
               </button>
+              <ul class="nav-sublist">
+                <li><button type="button" class="nav-subitem" data-admin-subnav="logs">Login Activity Log</button></li>
+                <li data-main-admin-only><button type="button" class="nav-subitem" data-admin-subnav="companies">Companies</button></li>
+                <li><button type="button" class="nav-subitem" data-admin-subnav="creds">Login Creds</button></li>
+                <li><button type="button" class="nav-subitem" data-admin-subnav="pending">Pending Documents</button></li>
+                <li><button type="button" class="nav-subitem" data-admin-subnav="template">Billing &amp; Quotation</button></li>
+                <li><button type="button" class="nav-subitem" data-admin-subnav="agent">Smart Document Agent</button></li>
+              </ul>
             </li>
           </ul>
         </div>
@@ -852,14 +860,23 @@
           <header class="page-header">
             <div>
               <h1 id="admin-access-title" class="page-title">Admin Access</h1>
-              <p class="page-subtitle">Smart Document Agent (auto-detect &amp; file documents) and live User Login
-                Activity.</p>
+              <p class="page-subtitle">Manage Login Activity Log, Companies, Login Creds, Pending Documents, Billing &amp; Quotation, and Smart Agent.</p>
             </div>
           </header>
 
+          <div class="doc-summary-chips" id="admin-access-subtabs" role="tablist" aria-label="Admin Access Sections" style="margin-bottom:16px;">
+            <button type="button" class="doc-chip-card is-active" data-admin-tab="all"><span class="doc-chip-label">All</span></button>
+            <button type="button" class="doc-chip-card" data-admin-tab="logs"><span class="doc-chip-label">Login Activity Log</span></button>
+            <button type="button" class="doc-chip-card" data-admin-tab="companies" data-main-admin-only><span class="doc-chip-label">Companies</span></button>
+            <button type="button" class="doc-chip-card" data-admin-tab="creds"><span class="doc-chip-label">Login Creds</span></button>
+            <button type="button" class="doc-chip-card" data-admin-tab="pending"><span class="doc-chip-label">Pending Documents</span></button>
+            <button type="button" class="doc-chip-card" data-admin-tab="template"><span class="doc-chip-label">Billing &amp; Quotation</span></button>
+            <button type="button" class="doc-chip-card" data-admin-tab="agent"><span class="doc-chip-label">Smart Agent</span></button>
+          </div>
+
           <div class="admin-access-grid">
             <!-- Card 1: Smart Document Agent -->
-            <article class="card">
+            <article class="card" data-admin-panel="agent">
               <div class="card-header">
                 <div class="card-title-row">
                   <span class="section-icon-badge" aria-hidden="true">
@@ -962,7 +979,7 @@
             </article>
 
             <!-- Card 2: Login Activity Log -->
-            <article class="card">
+            <article class="card" data-admin-panel="logs">
               <div class="card-header">
                 <div class="card-title-row">
                   <span class="section-icon-badge" aria-hidden="true">
@@ -990,7 +1007,7 @@
           </div>
 
           <!-- Card 2b: Companies Management (Super Admin Only) -->
-          <article class="card" id="admin-companies-card" data-main-admin-only>
+          <article class="card" id="admin-companies-card" data-admin-panel="companies" data-main-admin-only>
             <div class="card-header">
               <div class="card-title-row">
                 <span class="section-icon-badge" aria-hidden="true">
@@ -1018,7 +1035,7 @@
           </article>
 
           <!-- Card 3: Login Creds (Total Users, IDs, Passwords & Change Password) -->
-          <article class="card">
+          <article class="card" data-admin-panel="creds">
             <div class="card-header">
               <div class="card-title-row">
                 <span class="section-icon-badge" aria-hidden="true">
@@ -1043,8 +1060,8 @@
                   <option value="comp_dsb">DSB Borewells</option>
                 </select>
                 <select id="admin-new-userrole" class="form-control form-control-sm select-auto">
-                  <option value="user">User (Allocated Vehicles Only)</option>
-                  <option value="subadmin">Sub-Admin</option>
+                  <option value="user">User (Company Worker)</option>
+                  <option value="subadmin">Sub-Admin (Company Owner)</option>
                 </select>
                 <button type="submit" class="btn btn-primary btn-sm">
                   <i data-lucide="user-plus"></i>
@@ -1070,7 +1087,7 @@
           </article>
 
           <!-- Card 4: Pending User Document Approvals -->
-          <article class="card">
+          <article class="card" data-admin-panel="pending">
             <div class="card-header">
               <div class="card-title-row">
                 <span class="section-icon-badge" aria-hidden="true">
@@ -1088,7 +1105,7 @@
           </article>
 
           <!-- Card 5: Bill & Quotation Template (Admin Only) -->
-          <article class="card" id="admin-bill-template-card">
+          <article class="card" id="admin-bill-template-card" data-admin-panel="template">
             <div class="card-header">
               <div class="card-title-row">
                 <span class="section-icon-badge" aria-hidden="true">

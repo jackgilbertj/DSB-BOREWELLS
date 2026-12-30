@@ -766,19 +766,61 @@ export default async function handler(req, res) {
         }
         const stored = await readJsonBlob(BLOB_PATH);
         const { data: migrated } = migrateFleetData(stored ? stored.data : {});
-        const hasVehicles = migrated.trucks.some((t) => t.companyId === companyId);
-        const hasUsers = Object.values(authConfig.users).some((u) => u.companyId === companyId);
-        if (hasVehicles || hasUsers) {
-          return res.status(400).json({ error: 'Reassign or remove all vehicles and users from this company before deleting it' });
-        }
         const nextCompanies = migrated.companies.filter((c) => c.id !== companyId);
-        const nextData = { ...migrated, companies: nextCompanies };
+        const nextTrucks = migrated.trucks.filter((t) => t.companyId !== companyId);
+        const nextDrivers = migrated.drivers.filter((d) => d.companyId !== companyId);
+        const nextBillTemplates = { ...(migrated.billTemplates || {}) };
+        delete nextBillTemplates[companyId];
+
+        const nextUsers = {};
+        const removedUserIds = [];
+        Object.entries(authConfig.users).forEach(([uid, info]) => {
+          if (info.role !== 'admin' && info.companyId === companyId) {
+            removedUserIds.push(uid);
+          } else {
+            nextUsers[uid] = info;
+          }
+        });
+        if (removedUserIds.length > 0) {
+          const nextDeleted = [...new Set([...authConfig.deletedUsers, ...removedUserIds])];
+          const nextRevoked = { ...authConfig.revokedBefore };
+          const nowRevoke = Date.now();
+          removedUserIds.forEach((uid) => { nextRevoked[uid] = nowRevoke; });
+          await writeJsonBlob(AUTH_CONFIG_PATH, {
+            users: nextUsers,
+            deletedUsers: nextDeleted,
+            revokedBefore: nextRevoked
+          });
+        }
+
+        const nowTs = Date.now();
+        const nextData = {
+          ...migrated,
+          companies: nextCompanies,
+          trucks: nextTrucks,
+          drivers: nextDrivers,
+          billTemplates: nextBillTemplates
+        };
         await writeJsonBlob(BLOB_PATH, {
-          updatedAt: Date.now(),
+          updatedAt: nowTs,
           updatedBy: auth.userId,
           data: nextData
         });
-        return res.status(200).json({ ok: true, companies: nextCompanies });
+        return res.status(200).json({
+          ok: true,
+          updatedAt: nowTs,
+          companies: nextCompanies,
+          trucks: nextTrucks,
+          drivers: nextDrivers,
+          accounts: Object.entries(nextUsers).map(([id, info]) => ({
+            userId: id,
+            role: info.role,
+            companyId: info.companyId || null,
+            allocatedVehicleIds: info.allocatedVehicleIds || [],
+            permissions: info.permissions || normalizePermissions(null, info.role),
+            password: info.password
+          }))
+        });
       }
 
       if (action === 'deleteUser') {

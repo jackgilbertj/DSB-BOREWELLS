@@ -4914,3 +4914,43 @@ body.role-user [data-admin-only] {
 #logo-crop-canvas:active {
   cursor: grabbing;
 }
+
+/* =====================================================================
+   ADMIN ACCESS SUBMENU (SIDEBAR & TABS)
+   ===================================================================== */
+.nav-sublist {
+  list-style: none;
+  margin: 4px 0 0 28px;
+  padding: 0 0 0 10px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-subitem {
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.nav-subitem:hover,
+.nav-subitem.is-active {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.company-users-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}

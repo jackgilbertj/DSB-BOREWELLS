@@ -763,8 +763,8 @@
 
     const userId = (state.auth && state.auth.userId) || 'user';
     const meta = AUTH_ACCOUNTS[userId] || {
-      displayName: mainAdmin ? `${userId} (Admin)` : admin ? `${userId} (Sub-Admin)` : `${userId} (User)`,
-      roleLabel: mainAdmin ? 'Admin · Full Access' : admin ? 'Sub-Admin · Fleet + Add Users' : 'View Only'
+      displayName: mainAdmin ? `${userId} (Super Admin)` : admin ? `${userId} (Sub-Admin · Owner)` : `${userId} (Worker)`,
+      roleLabel: mainAdmin ? 'Super Admin · Full Access' : admin ? 'Sub-Admin · Company Owner' : 'User · Company Worker'
     };
     const avatarEl = $('#user-avatar-initials');
     const nameEl = $('#user-display-name');
@@ -3558,11 +3558,18 @@
     grid.innerHTML = companies
       .map((c) => {
         const isDisabled = Boolean(c.disabled);
+        const companyUsers = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id);
         const vCount = trucks.filter((t) => (t.companyId || 'comp_dsb') === c.id).length;
-        const uCount = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id).length;
+        const uCount = companyUsers.length;
         const statusBadge = isDisabled
           ? `<span class="status-badge status-expired"><span class="status-dot"></span>Disabled</span>`
           : `<span class="status-badge status-valid"><span class="status-dot"></span>Active</span>`;
+        const userPills = companyUsers.length
+          ? `<div class="company-users-pills">${companyUsers.map((u) => `<span class="company-badge">${escapeHtml(u.userId)}${u.role === 'subadmin' ? ' · Owner' : ''}</span>`).join('')}</div>`
+          : '';
+        const delBtn = c.id !== 'comp_dsb'
+          ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-company="${escapeHtml(c.id)}">Delete</button>`
+          : '';
         return `<article class="company-hub-card ${isDisabled ? 'is-disabled' : ''}" data-portal-company="${escapeHtml(c.id)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(c.name)}">
           <div>
             <div class="company-hub-top">
@@ -3576,9 +3583,11 @@
               <span><i data-lucide="truck" style="width:14px;height:14px;vertical-align:-2px;"></i> ${vCount} ${vCount === 1 ? 'Vehicle' : 'Vehicles'}</span>
               <span><i data-lucide="users" style="width:14px;height:14px;vertical-align:-2px;"></i> ${uCount} ${uCount === 1 ? 'User' : 'Users'}</span>
             </div>
+            ${userPills}
           </div>
           <div class="company-hub-actions">
             <span class="btn btn-secondary btn-sm">Open Company →</span>
+            ${delBtn}
           </div>
         </article>`;
       })
@@ -5105,12 +5114,19 @@
     const cardsHtml = companies
       .map((c) => {
         const isDisabled = Boolean(c.disabled);
+        const companyUsers = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id);
         const vCount = trucks.filter((t) => (t.companyId || 'comp_dsb') === c.id).length;
-        const uCount = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id).length;
+        const uCount = companyUsers.length;
         const statusBadge = isDisabled
           ? `<span class="status-badge status-expired"><span class="status-dot"></span>Disabled</span>`
           : `<span class="status-badge status-valid"><span class="status-dot"></span>Active</span>`;
         const toggleBtn = `<button type="button" class="btn ${isDisabled ? 'btn-primary' : 'btn-danger-outline'} btn-sm" data-toggle-company="${escapeHtml(c.id)}" data-next-disabled="${!isDisabled}">${isDisabled ? 'Enable' : 'Disable'}</button>`;
+        const delBtn = c.id !== 'comp_dsb'
+          ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-company="${escapeHtml(c.id)}">Delete</button>`
+          : '';
+        const userPills = companyUsers.length
+          ? `<div class="company-users-pills">${companyUsers.map((u) => `<span class="company-badge">${escapeHtml(u.userId)}${u.role === 'subadmin' ? ' · Owner' : ''}</span>`).join('')}</div>`
+          : '';
 
         return `<article class="company-hub-card ${isDisabled ? 'is-disabled' : ''}" data-open-company="${escapeHtml(c.id)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(c.name)} vehicles">
           <div>
@@ -5125,10 +5141,14 @@
               <span><i data-lucide="truck" style="width:14px;height:14px;vertical-align:-2px;"></i> ${vCount} ${vCount === 1 ? 'Vehicle' : 'Vehicles'}</span>
               <span><i data-lucide="users" style="width:14px;height:14px;vertical-align:-2px;"></i> ${uCount} ${uCount === 1 ? 'User' : 'Users'}</span>
             </div>
+            ${userPills}
           </div>
           <div class="company-hub-actions">
             <span class="btn btn-secondary btn-sm">Open Vehicles →</span>
-            ${toggleBtn}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${toggleBtn}
+              ${delBtn}
+            </div>
           </div>
         </article>`;
       })
@@ -5173,14 +5193,18 @@
           ${companies
             .map((c) => {
               const isDisabled = Boolean(c.disabled);
+              const companyUsers = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id);
               const vCount = trucks.filter((t) => (t.companyId || 'comp_dsb') === c.id).length;
-              const uCount = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id).length;
-              const canDelete = c.id !== 'comp_dsb' && vCount === 0 && uCount === 0;
+              const uCount = companyUsers.length;
+              const canDelete = c.id !== 'comp_dsb';
               const statusBadge = isDisabled
                 ? `<span class="status-badge status-expired"><span class="status-dot"></span>Disabled</span>`
                 : `<span class="status-badge status-valid"><span class="status-dot"></span>Active</span>`;
+              const userPills = companyUsers.length
+                ? `<div class="company-users-pills">${companyUsers.map((u) => `<span class="company-badge">${escapeHtml(u.userId)}</span>`).join('')}</div>`
+                : '';
               return `<tr>
-                <td><strong>${escapeHtml(c.name)}</strong> <span class="company-badge">${escapeHtml(c.code || 'CMP')}</span></td>
+                <td><strong>${escapeHtml(c.name)}</strong> <span class="company-badge">${escapeHtml(c.code || 'CMP')}</span>${userPills}</td>
                 <td>${statusBadge}</td>
                 <td>${vCount}</td>
                 <td>${uCount}</td>
@@ -5314,10 +5338,10 @@
             .map((acc) => {
               const roleBadge =
                 acc.role === 'admin'
-                  ? `<span class="status-badge status-valid"><span class="status-dot"></span>Super Admin</span>`
+                  ? `<span class="status-badge status-valid"><span class="status-dot"></span>Super Admin (Jack)</span>`
                   : acc.role === 'subadmin'
-                    ? `<span class="status-badge status-info"><span class="status-dot"></span>Sub-Admin</span>`
-                    : `<span class="status-badge status-warning"><span class="status-dot"></span>User</span>`;
+                    ? `<span class="status-badge status-info"><span class="status-dot"></span>Sub-Admin (Owner)</span>`
+                    : `<span class="status-badge status-warning"><span class="status-dot"></span>User (Worker)</span>`;
               const compLabel =
                 acc.role === 'admin'
                   ? '<span class="company-badge">All Companies</span>'
@@ -5476,15 +5500,38 @@
     </div>`;
   }
 
+  function setAdminAccessTab(tab = 'all') {
+    const activeTab = tab || 'all';
+    state.adminAccessTab = activeTab;
+    const onlyTpl = !isAdmin() && getUserPerm('editTemplate');
+    const resolvedTab = onlyTpl ? 'template' : activeTab;
+
+    $$('[data-admin-tab]').forEach((btn) => {
+      const isAct = btn.getAttribute('data-admin-tab') === resolvedTab;
+      btn.classList.toggle('is-active', isAct);
+    });
+    $$('[data-admin-subnav]').forEach((btn) => {
+      const isAct = state.currentView === 'admin-access' && btn.getAttribute('data-admin-subnav') === resolvedTab;
+      btn.classList.toggle('is-active', isAct);
+    });
+
+    const subtabsEl = $('#admin-access-subtabs');
+    if (subtabsEl) subtabsEl.hidden = onlyTpl;
+
+    $$('#view-admin-access [data-admin-panel]').forEach((panel) => {
+      const key = panel.getAttribute('data-admin-panel');
+      if (key === 'companies' && !isMainAdmin()) {
+        panel.hidden = true;
+        return;
+      }
+      panel.hidden = resolvedTab !== 'all' && key !== resolvedTab;
+    });
+  }
+
   function renderAdminAccessView() {
     const canEditTpl = isMainAdmin() || getUserPerm('editTemplate');
     if (!isAdmin() && !canEditTpl) return;
     const onlyTpl = !isAdmin() && canEditTpl;
-    const adminGrid = $('#view-admin-access .admin-access-grid');
-    if (adminGrid) adminGrid.hidden = onlyTpl;
-    if ($('#admin-companies-card')) $('#admin-companies-card').hidden = onlyTpl || !isMainAdmin();
-    if ($('#admin-login-creds-container')?.closest('.card')) $('#admin-login-creds-container').closest('.card').hidden = onlyTpl;
-    if ($('#admin-pending-requests-container')?.closest('.card')) $('#admin-pending-requests-container').closest('.card').hidden = onlyTpl;
 
     populateCompanySelects();
     if (!onlyTpl) {
@@ -5496,6 +5543,7 @@
       toggleAgentFormFields();
     }
     populateBillTemplateForm();
+    setAdminAccessTab(state.adminAccessTab || 'all');
   }
 
   function populateUserReqVehicleSelect() {
@@ -6288,6 +6336,12 @@
         openModal('company-modal');
         return;
       }
+      const delBtn = e.target.closest('[data-delete-company]');
+      if (delBtn && isMainAdmin()) {
+        e.stopPropagation();
+        deleteCompanyById(delBtn.getAttribute('data-delete-company'));
+        return;
+      }
       const toggleBtn = e.target.closest('[data-toggle-company]');
       if (toggleBtn) {
         e.stopPropagation();
@@ -6326,30 +6380,9 @@
       }
 
       const delBtn = e.target.closest('[data-delete-company]');
-      if (delBtn && isMainAdmin() && state.auth && state.auth.token) {
-        const companyId = delBtn.getAttribute('data-delete-company');
-        try {
-          const res = await fetch('/api/fleet', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Basic ${state.auth.token}`
-            },
-            body: JSON.stringify({ action: 'deleteCompany', companyId })
-          });
-          const payload = await res.json();
-          if (res.ok && Array.isArray(payload.companies)) {
-            state.data.companies = payload.companies;
-            if (state.selectedCompanyId === companyId) state.selectedCompanyId = 'all';
-            populateCompanySelects();
-            renderAdminCompanies();
-            showToast('Company deleted.', 'info');
-          } else {
-            showToast((payload && payload.error) || 'Could not delete company.', 'error');
-          }
-        } catch (err) {
-          console.warn('Delete company failed:', err);
-        }
+      if (delBtn && isMainAdmin()) {
+        deleteCompanyById(delBtn.getAttribute('data-delete-company'));
+        return;
       }
     });
 
@@ -6961,7 +6994,78 @@
       if ($('#portal-view')) mc.prepend($('#portal-view'));
     }
     applyBillTemplate();
+    async function deleteCompanyById(companyId) {
+      if (!isMainAdmin() || !state.auth || !state.auth.token) return;
+      const compName = getCompanyById(companyId).name;
+      openConfirmModal({
+        title: `Delete "${compName}"?`,
+        message: `This will permanently delete "${compName}" along with its vehicles, drivers, and company user accounts. This cannot be undone.`,
+        confirmText: 'Delete Company',
+        onConfirm: async () => {
+          try {
+            const res = await fetch('/api/fleet', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Basic ${state.auth.token}`
+              },
+              body: JSON.stringify({ action: 'deleteCompany', companyId })
+            });
+            const payload = await res.json();
+            if (res.ok && Array.isArray(payload.companies)) {
+              if (payload.updatedAt) state.cloudUpdatedAt = payload.updatedAt;
+              state.data.companies = payload.companies;
+              if (Array.isArray(payload.trucks)) state.data.trucks = payload.trucks;
+              if (Array.isArray(payload.drivers)) state.data.drivers = payload.drivers;
+              if (Array.isArray(payload.accounts)) state.accounts = payload.accounts;
+              if (state.selectedCompanyId === companyId) state.selectedCompanyId = 'all';
+              if (state.portalCompanyId === companyId) state.portalCompanyId = null;
+              populateCompanySelects();
+              renderAdminCompanies();
+              renderCompaniesHub();
+              renderPortalCompanies();
+              renderAdminCreds();
+              updateSidebarCounters();
+              syncBranding();
+              refreshIcons();
+              showToast(`Deleted company "${compName}".`, 'info');
+            } else {
+              showToast((payload && payload.error) || 'Could not delete company.', 'error');
+            }
+          } catch (err) {
+            console.warn('Delete company failed:', err);
+            showToast('Offline: could not delete company.', 'error');
+          }
+        }
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      const subnavBtn = e.target.closest('[data-admin-subnav]');
+      if (subnavBtn) {
+        const tab = subnavBtn.getAttribute('data-admin-subnav') || 'all';
+        state.adminAccessTab = tab;
+        if (state.currentView !== 'admin-access') {
+          navigateTo('admin-access');
+        } else {
+          setAdminAccessTab(tab);
+        }
+        closeMobileSidebar();
+        return;
+      }
+      const tabBtn = e.target.closest('[data-admin-tab]');
+      if (tabBtn) {
+        setAdminAccessTab(tabBtn.getAttribute('data-admin-tab') || 'all');
+      }
+    });
+
     $('#portal-companies-grid')?.addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-delete-company]');
+      if (delBtn && isMainAdmin()) {
+        e.stopPropagation();
+        deleteCompanyById(delBtn.getAttribute('data-delete-company'));
+        return;
+      }
       const card = e.target.closest('[data-portal-company]');
       if (!card || !isMainAdmin()) return;
       const cid = card.getAttribute('data-portal-company');
