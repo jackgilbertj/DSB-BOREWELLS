@@ -22,6 +22,7 @@ const DEFAULT_USER_PERMISSIONS = {
   addDrivers: false,
   viewQuotation: true,
   editTemplate: false,
+  changeCompanyLogo: false,
   changePassword: false
 };
 
@@ -33,6 +34,7 @@ const DEFAULT_SUBADMIN_PERMISSIONS = {
   addDrivers: true,
   viewQuotation: true,
   editTemplate: false,
+  changeCompanyLogo: false,
   changePassword: false
 };
 
@@ -46,6 +48,7 @@ function normalizePermissions(raw, role) {
       addDrivers: true,
       viewQuotation: true,
       editTemplate: true,
+      changeCompanyLogo: true,
       changePassword: true
     };
   }
@@ -59,6 +62,7 @@ function normalizePermissions(raw, role) {
     addDrivers: typeof src.addDrivers === 'boolean' ? src.addDrivers : base.addDrivers,
     viewQuotation: typeof src.viewQuotation === 'boolean' ? src.viewQuotation : base.viewQuotation,
     editTemplate: typeof src.editTemplate === 'boolean' ? src.editTemplate : base.editTemplate,
+    changeCompanyLogo: typeof src.changeCompanyLogo === 'boolean' ? src.changeCompanyLogo : base.changeCompanyLogo,
     changePassword: typeof src.changePassword === 'boolean' ? src.changePassword : base.changePassword
   };
 }
@@ -115,7 +119,8 @@ function migrateFleetData(rawData) {
       if (id === DEFAULT_COMPANY_ID) {
         companyMap.set(DEFAULT_COMPANY_ID, {
           ...DEFAULT_COMPANY,
-          disabled: Boolean(c.disabled)
+          disabled: Boolean(c.disabled),
+          logoDataUrl: typeof c.logoDataUrl === 'string' ? c.logoDataUrl : ''
         });
         return;
       }
@@ -125,6 +130,7 @@ function migrateFleetData(rawData) {
           name: String(c.name).trim(),
           code: String(c.code || c.name.slice(0, 4)).trim().toUpperCase(),
           disabled: Boolean(c.disabled),
+          logoDataUrl: typeof c.logoDataUrl === 'string' ? c.logoDataUrl : '',
           createdAt: c.createdAt || Date.now()
         });
       }
@@ -520,6 +526,37 @@ export default async function handler(req, res) {
           ok: true,
           billTemplates: isMainAdmin ? nextTemplates : { [targetCompanyId]: tpl },
           billTemplate: tpl
+        });
+      }
+
+      if (action === 'updateCompanyLogo') {
+        if (!isMainAdmin && !userPermissions.changeCompanyLogo) {
+          return res.status(403).json({ error: 'Change Company Profile Picture access is disabled for your account.' });
+        }
+        const targetCompanyId = isMainAdmin ? (body.companyId || DEFAULT_COMPANY_ID) : userCompanyId;
+        const logoDataUrl = typeof body.logoDataUrl === 'string' ? body.logoDataUrl.trim() : '';
+        if (logoDataUrl && (!logoDataUrl.startsWith('data:image/') || logoDataUrl.length > 350000)) {
+          return res.status(400).json({ error: 'Invalid or oversized image (max ~250KB).' });
+        }
+        const stored = await readJsonBlob(BLOB_PATH);
+        const { data: migrated } = migrateFleetData(stored ? stored.data : {});
+        const nextCompanies = migrated.companies.map((c) =>
+          c.id === targetCompanyId ? { ...c, logoDataUrl } : c
+        );
+        const nowTs = Date.now();
+        const nextData = { ...migrated, companies: nextCompanies };
+        await writeJsonBlob(BLOB_PATH, {
+          updatedAt: nowTs,
+          updatedBy: auth.userId,
+          data: nextData
+        });
+        const scopedCompanies = isMainAdmin
+          ? nextCompanies
+          : nextCompanies.filter((c) => c.id === userCompanyId);
+        return res.status(200).json({
+          ok: true,
+          updatedAt: nowTs,
+          companies: scopedCompanies
         });
       }
 

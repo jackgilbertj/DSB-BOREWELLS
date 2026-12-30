@@ -741,6 +741,7 @@
     { key: 'addDrivers', label: 'Add / Manage Drivers', desc: 'Allow adding or editing driver profiles' },
     { key: 'viewQuotation', label: 'Quotation & Bill', desc: 'Allow accessing the Quotation & Bill generator' },
     { key: 'editTemplate', label: 'Edit Template Access', desc: 'Allow editing Quotation & Bill template rows and labels' },
+    { key: 'changeCompanyLogo', label: 'Change Company Profile Picture', desc: 'Allow uploading & cropping their company logo for Portal, Sidebar & Bills' },
     { key: 'changePassword', label: 'Change Password', desc: 'Allow user to change their own login password in Settings' }
   ];
 
@@ -783,6 +784,10 @@
     const ownPassCard = $('#settings-change-password-card');
     if (ownPassCard) {
       ownPassCard.hidden = mainAdmin || !getUserPerm('changePassword');
+    }
+    const logoCard = $('#settings-company-logo-card');
+    if (logoCard) {
+      logoCard.hidden = !(mainAdmin || getUserPerm('changeCompanyLogo'));
     }
     const navAddDoc = $('[data-nav="add-document"]');
     if (navAddDoc) {
@@ -1055,7 +1060,7 @@
       state.selectedCompanyId = filterSel.value;
     }
 
-    ['#admin-new-usercompany', '#truck-company', '#allocate-user-company', '#bill-company-select', '#tpl-company-select'].forEach((selId) => {
+    ['#admin-new-usercompany', '#truck-company', '#allocate-user-company', '#bill-company-select', '#tpl-company-select', '#settings-logo-company-select'].forEach((selId) => {
       const el = $(selId);
       if (!el) return;
       const prev = el.value;
@@ -1070,6 +1075,22 @@
     });
   }
 
+  const DEFAULT_LOGO_SRC = 'assets/images/dsb-brand-logo.png';
+
+  function getActiveBrandLogoSrc(companyIdOverride = null) {
+    if (!isMainAdmin()) {
+      const cid = (state.auth && state.auth.companyId) || 'comp_dsb';
+      const comp = getCompanyById(cid);
+      return comp && comp.logoDataUrl ? comp.logoDataUrl : DEFAULT_LOGO_SRC;
+    }
+    const cid = companyIdOverride || (state.selectedCompanyId && state.selectedCompanyId !== 'all' ? state.selectedCompanyId : null);
+    if (cid) {
+      const comp = getCompanyById(cid);
+      if (comp && comp.logoDataUrl) return comp.logoDataUrl;
+    }
+    return DEFAULT_LOGO_SRC;
+  }
+
   function syncBranding() {
     let name = 'DSB';
     if (isMainAdmin() && state.selectedCompanyId && state.selectedCompanyId !== 'all') {
@@ -1080,6 +1101,18 @@
     $$('[data-brand-name]').forEach((el) => {
       el.textContent = name;
     });
+    const logoSrc = getActiveBrandLogoSrc();
+    $$('#portal-view .brand-logo-img, #sidebar .brand-logo-img').forEach((img) => {
+      img.src = logoSrc;
+    });
+    const previewImg = $('#settings-logo-preview');
+    if (previewImg) {
+      const previewCid = isMainAdmin()
+        ? ($('#settings-logo-company-select')?.value || 'comp_dsb')
+        : ((state.auth && state.auth.companyId) || 'comp_dsb');
+      const comp = getCompanyById(previewCid);
+      previewImg.src = comp && comp.logoDataUrl ? comp.logoDataUrl : DEFAULT_LOGO_SRC;
+    }
     const input = $('#settings-company-name');
     if (input) input.value = (state.data.companyName || 'DSB BOREWELLS').trim();
     document.title = `DSB — Vehicle & Driver Management System`;
@@ -6792,6 +6825,10 @@
 
   function applyBillTemplate() {
     const tpl = getBillTemplate();
+    const billLogo = $('#bill-sheet .bill-logo');
+    if (billLogo) {
+      billLogo.src = getActiveBrandLogoSrc(getActiveBillCompanyId());
+    }
     if ($('#bill-company-name')) $('#bill-company-name').textContent = tpl.companyName;
     if ($('#bill-company-tagline')) {
       $('#bill-company-tagline').textContent = tpl.tagline;
@@ -7369,13 +7406,34 @@
         const custPlace = ($('#bill-customer-place')?.value || '').trim() || '—';
 
         const tpl = getBillTemplate();
+        const billLogoSrc = getActiveBrandLogoSrc(getActiveBillCompanyId());
         let y = 48;
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(20);
-        doc.text(tpl.companyName, 40, y);
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'normal');
-        if (tpl.tagline) doc.text(tpl.tagline, 40, y + 16);
+        if (billLogoSrc && billLogoSrc.startsWith('data:image/')) {
+          try {
+            const imgType = billLogoSrc.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+            doc.addImage(billLogoSrc, imgType, 40, 26, 36, 36);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(20);
+            doc.text(tpl.companyName, 84, y);
+            doc.setFontSize(10);
+            doc.setFont('helvetica', 'normal');
+            if (tpl.tagline) doc.text(tpl.tagline, 84, y + 16);
+          } catch {
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(20);
+            doc.text(tpl.companyName, 40, y);
+            doc.setFontSize(10);
+            doc.setFont('helvetica', 'normal');
+            if (tpl.tagline) doc.text(tpl.tagline, 40, y + 16);
+          }
+        } else {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(20);
+          doc.text(tpl.companyName, 40, y);
+          doc.setFontSize(10);
+          doc.setFont('helvetica', 'normal');
+          if (tpl.tagline) doc.text(tpl.tagline, 40, y + 16);
+        }
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(14);
@@ -7541,6 +7599,129 @@
         });
       }
     });
+
+    function initLogoCropper() {
+      const fileInput = $('#settings-logo-file-input');
+      const canvas = $('#logo-crop-canvas');
+      const zoomInput = $('#logo-crop-zoom');
+      const saveBtn = $('#logo-crop-save-btn');
+      const resetBtn = $('#settings-logo-reset-btn');
+      const compSelect = $('#settings-logo-company-select');
+      if (!fileInput || !canvas || !zoomInput || !saveBtn) return;
+
+      const ctx = canvas.getContext('2d');
+      let cropImg = null;
+      let zoom = 1;
+      let offsetX = 0;
+      let offsetY = 0;
+      let dragging = false;
+      let lastX = 0;
+      let lastY = 0;
+
+      function drawCrop() {
+        if (!cropImg) return;
+        const size = canvas.width;
+        ctx.clearRect(0, 0, size, size);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        const baseScale = Math.max(size / cropImg.width, size / cropImg.height);
+        const scale = baseScale * zoom;
+        const dw = cropImg.width * scale;
+        const dh = cropImg.height * scale;
+        const dx = (size - dw) / 2 + offsetX;
+        const dy = (size - dh) / 2 + offsetY;
+        ctx.drawImage(cropImg, dx, dy, dw, dh);
+      }
+
+      compSelect?.addEventListener('change', () => syncBranding());
+
+      fileInput.addEventListener('change', () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            cropImg = img;
+            zoom = 1;
+            offsetX = 0;
+            offsetY = 0;
+            zoomInput.value = '1';
+            drawCrop();
+            openModal('logo-crop-modal');
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+        fileInput.value = '';
+      });
+
+      zoomInput.addEventListener('input', () => {
+        zoom = Number(zoomInput.value || 1);
+        drawCrop();
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        offsetX += e.clientX - lastX;
+        offsetY += e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        drawCrop();
+      });
+      canvas.addEventListener('pointerup', () => { dragging = false; });
+      canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+      async function saveCompanyLogo(logoDataUrl) {
+        if (!state.auth || !state.auth.token) return;
+        const targetCid = isMainAdmin()
+          ? (compSelect?.value || 'comp_dsb')
+          : ((state.auth && state.auth.companyId) || 'comp_dsb');
+        try {
+          const res = await fetch('/api/fleet', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Basic ${state.auth.token}`
+            },
+            body: JSON.stringify({ action: 'updateCompanyLogo', companyId: targetCid, logoDataUrl })
+          });
+          const payload = await res.json();
+          if (res.ok && Array.isArray(payload.companies)) {
+            if (payload.updatedAt) state.cloudUpdatedAt = payload.updatedAt;
+            state.data.companies = payload.companies;
+            syncBranding();
+            applyBillTemplate();
+            renderPortalCompanies();
+            closeModal('logo-crop-modal');
+            showToast(logoDataUrl ? 'Company profile picture saved!' : 'Company logo reset to default.');
+          } else {
+            showToast((payload && payload.error) || 'Could not update company logo.', 'error');
+          }
+        } catch (err) {
+          console.warn('Update logo failed:', err);
+          showToast('Offline: could not save company logo.', 'error');
+        }
+      }
+
+      saveBtn.addEventListener('click', () => {
+        if (!cropImg) return;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+        saveCompanyLogo(dataUrl);
+      });
+
+      resetBtn?.addEventListener('click', () => {
+        saveCompanyLogo('');
+      });
+    }
+
+    initLogoCropper();
 
     if (isAuthenticated()) {
       showAppView();

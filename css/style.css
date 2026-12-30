@@ -4864,3 +4864,53 @@ body.role-user [data-admin-only] {
 #main-content > #quotation-view .quotation-shell {
   max-width: 100%;
 }
+
+/* =====================================================================
+   COMPANY LOGO SETTINGS & IMAGE CROPPER
+   ===================================================================== */
+.settings-logo-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.settings-logo-preview-img {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background-color: var(--bg-subtle);
+}
+
+.settings-logo-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.logo-crop-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+#logo-crop-canvas {
+  width: 240px;
+  height: 240px;
+  border-radius: var(--radius-md);
+  border: 2px dashed var(--accent);
+  cursor: grab;
+  touch-action: none;
+  background-color: var(--bg-surface);
+}
+
+#logo-crop-canvas:active {
+  cursor: grabbing;
+}
