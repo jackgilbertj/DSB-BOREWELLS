@@ -4211,6 +4211,21 @@ body.role-user [data-admin-only] {
   font-variant-numeric: tabular-nums;
 }
 
+.bill-pvc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bill-pvc-inch {
+  width: 56px;
+  min-width: 48px;
+  text-align: center;
+  padding: 4px 6px;
+}
+
 .bill-summary-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

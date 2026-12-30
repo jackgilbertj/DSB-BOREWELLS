@@ -5902,12 +5902,14 @@
       { label: '1400 – 1500 ft', defaultFeet: 100 }
     ];
 
+    const PVC_COUNT = 3;
+
     if (dateInput && !dateInput.value) {
       dateInput.value = toISODateLocal(getTodayLocal());
     }
 
     function renderSlabs() {
-      tbody.innerHTML = SLABS.map(
+      const slabRows = SLABS.map(
         (s, idx) => `
         <tr data-slab-row="${idx}">
           <td><strong>${escapeHtml(s.label)}</strong></td>
@@ -5917,6 +5919,23 @@
         </tr>
       `
       ).join('');
+
+      const pvcRows = Array.from({ length: PVC_COUNT }, (_, idx) => `
+        <tr data-pvc-row="${idx}">
+          <td>
+            <span class="bill-pvc-label">
+              <span>PVC</span>
+              <input type="text" class="form-control form-control-sm bill-pvc-inch" data-pvc-inch="${idx}" placeholder="__" aria-label="PVC ${idx + 1} inch size">
+              <span>inch</span>
+            </span>
+          </td>
+          <td><input type="number" class="form-control form-control-sm bill-num-input" data-pvc-feet="${idx}" min="0" step="any" value="100" aria-label="PVC ${idx + 1} feet"></td>
+          <td><input type="number" class="form-control form-control-sm bill-num-input" data-pvc-rate="${idx}" min="0" step="any" placeholder="0" aria-label="PVC ${idx + 1} rate"></td>
+          <td><input type="number" class="form-control form-control-sm bill-num-input" data-pvc-amount="${idx}" min="0" step="any" value="0" aria-label="PVC ${idx + 1} amount"></td>
+        </tr>
+      `).join('');
+
+      tbody.innerHTML = slabRows + pvcRows;
     }
 
     function recalculateBill(skipGrandUpdate = false) {
@@ -5931,6 +5950,10 @@
         }
         productSum += Math.max(0, amtVal);
       });
+      for (let idx = 0; idx < PVC_COUNT; idx += 1) {
+        const amtVal = Number($(`[data-pvc-amount="${idx}"]`)?.value || 0);
+        productSum += Math.max(0, amtVal);
+      }
 
       const transport = Math.max(0, Number(transportInput.value || 0));
       const padi = Math.max(0, Number(padiInput.value || 0));
@@ -5950,6 +5973,9 @@
       const fIdx = target.getAttribute('data-slab-feet');
       const rIdx = target.getAttribute('data-slab-rate');
       const aIdx = target.getAttribute('data-slab-amount');
+      const pfIdx = target.getAttribute('data-pvc-feet');
+      const prIdx = target.getAttribute('data-pvc-rate');
+      const paIdx = target.getAttribute('data-pvc-amount');
 
       if (fIdx !== null || rIdx !== null) {
         const idx = fIdx !== null ? fIdx : rIdx;
@@ -5959,6 +5985,15 @@
         if (amtEl) amtEl.value = String(Math.round(feet * rate * 100) / 100);
         recalculateBill(false);
       } else if (aIdx !== null) {
+        recalculateBill(false);
+      } else if (pfIdx !== null || prIdx !== null) {
+        const idx = pfIdx !== null ? pfIdx : prIdx;
+        const feet = Math.max(0, Number($(`[data-pvc-feet="${idx}"]`)?.value || 0));
+        const rate = Math.max(0, Number($(`[data-pvc-rate="${idx}"]`)?.value || 0));
+        const amtEl = $(`[data-pvc-amount="${idx}"]`);
+        if (amtEl) amtEl.value = String(Math.round(feet * rate * 100) / 100);
+        recalculateBill(false);
+      } else if (paIdx !== null) {
         recalculateBill(false);
       }
     });
@@ -6007,6 +6042,16 @@
         productSum += amt;
         lines.push(`${s.label}: ${feet} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
       });
+      for (let idx = 0; idx < PVC_COUNT; idx += 1) {
+        const inch = ($(`[data-pvc-inch="${idx}"]`)?.value || '').trim();
+        const feet = Number($(`[data-pvc-feet="${idx}"]`)?.value || 0);
+        const rate = Number($(`[data-pvc-rate="${idx}"]`)?.value || 0);
+        const amt = Number($(`[data-pvc-amount="${idx}"]`)?.value || 0);
+        if (rate === 0 && amt === 0) continue;
+        productSum += amt;
+        const pvcLabel = inch ? `PVC ${inch} inch` : 'PVC';
+        lines.push(`${pvcLabel}: ${feet} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
+      }
 
       const transport = Number(transportInput.value || 0);
       const padi = Number(padiInput.value || 0);
@@ -6130,6 +6175,20 @@
           doc.text(amt.toLocaleString('en-IN'), 545, y, { align: 'right' });
           y += 18;
         });
+        for (let idx = 0; idx < PVC_COUNT; idx += 1) {
+          const inch = ($(`[data-pvc-inch="${idx}"]`)?.value || '').trim();
+          const feet = Number($(`[data-pvc-feet="${idx}"]`)?.value || 0);
+          const rate = Number($(`[data-pvc-rate="${idx}"]`)?.value || 0);
+          const amt = Number($(`[data-pvc-amount="${idx}"]`)?.value || 0);
+          if (rate === 0 && amt === 0) continue;
+          productSum += amt;
+          const pvcLabel = inch ? `PVC ${inch} inch` : 'PVC';
+          doc.text(pvcLabel, 48, y);
+          doc.text(String(feet), 260, y, { align: 'right' });
+          doc.text(String(rate), 390, y, { align: 'right' });
+          doc.text(amt.toLocaleString('en-IN'), 545, y, { align: 'right' });
+          y += 18;
+        }
 
         const transport = Number(transportInput.value || 0);
         const padi = Number(padiInput.value || 0);
