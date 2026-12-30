@@ -4818,16 +4818,48 @@
       if (botAvatar) botAvatar.classList.toggle('is-speaking', Boolean(active));
     }
 
+    let cachedVoices = [];
+    if ('speechSynthesis' in window) {
+      cachedVoices = window.speechSynthesis.getVoices() || [];
+      window.speechSynthesis.onvoiceschanged = () => {
+        cachedVoices = window.speechSynthesis.getVoices() || [];
+      };
+    }
+
     function pickBestVoice(lang) {
       if (!('speechSynthesis' in window)) return null;
-      const voices = window.speechSynthesis.getVoices() || [];
+      const voices = (window.speechSynthesis.getVoices() || cachedVoices || []);
       if (voices.length === 0) return null;
-      const exact = voices.find((v) => v.lang && v.lang.toLowerCase() === lang.toLowerCase());
-      if (exact) return exact;
-      const prefix = lang.split('-')[0].toLowerCase();
-      const partial = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix));
-      if (partial) return partial;
-      return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('en')) || voices[0];
+
+      const femaleHints = /(female|woman|heera|neerja|kavya|priya|kalpana|aria|jenny|zira|samantha|victoria|karen|moira|serena|susan|hazel|libby|sonia|natasha|veena|lekha|aditi|raveena|pallavi|shruti|swara|valluvar|google uk english female|google us english)/i;
+      const maleHints = /\b(male|man|ravi|prabhat|mark|david|daniel|george|rishi|alex|fred|guy|christopher|ryan|richard|thomas|hemant|madhur)\b/i;
+      const naturalHints = /(natural|neural|google|online|enhanced|premium)/i;
+      const targetPrefix = (lang || 'en-IN').split('-')[0].toLowerCase();
+
+      let best = null;
+      let bestScore = -999;
+
+      voices.forEach((v) => {
+        const name = (v.name || '').toLowerCase();
+        const vLang = (v.lang || '').toLowerCase();
+        let score = 0;
+
+        if (vLang === (lang || '').toLowerCase()) score += 45;
+        else if (vLang.startsWith('en-in') || vLang.startsWith('ta')) score += 38;
+        else if (vLang.startsWith(targetPrefix)) score += 30;
+        else if (vLang.startsWith('en')) score += 20;
+
+        if (femaleHints.test(name)) score += 120;
+        if (maleHints.test(name)) score -= 120;
+        if (naturalHints.test(name)) score += 35;
+
+        if (score > bestScore) {
+          bestScore = score;
+          best = v;
+        }
+      });
+
+      return best || voices[0];
     }
 
     function speakText(text) {
@@ -4845,8 +4877,8 @@
         } else {
           utter.lang = 'en-IN';
         }
-        utter.rate = 1;
-        utter.pitch = 1;
+        utter.rate = 0.98;
+        utter.pitch = 1.08;
         utter.volume = 1;
         utter.onstart = () => setBotSpeaking(true);
         utter.onend = () => setBotSpeaking(false);
