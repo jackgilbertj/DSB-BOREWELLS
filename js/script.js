@@ -848,9 +848,11 @@
           state.cloudUpdatedAt = incomingTs;
           state.data = {
             companyName: payload.data.companyName || 'DSB BOREWELLS',
+            billTemplate: payload.data.billTemplate || null,
             trucks: payload.data.trucks,
             drivers: Array.isArray(payload.data.drivers) ? payload.data.drivers : []
           };
+          applyBillTemplate();
           const anyModalOpen = $$('.modal-overlay').some((m) => !m.hidden);
           if (!anyModalOpen) {
             syncBranding();
@@ -3417,6 +3419,7 @@
             state.cloudUpdatedAt = Number(payload.updatedAt || 0);
             state.data = {
               companyName: payload.data.companyName || 'DSB BOREWELLS',
+              billTemplate: payload.data.billTemplate || null,
               trucks: payload.data.trucks,
               drivers: Array.isArray(payload.data.drivers) ? payload.data.drivers : []
             };
@@ -4938,6 +4941,7 @@
     renderAdminLoginLogs();
     renderAdminCreds();
     renderAdminPendingRequests();
+    populateBillTemplateForm();
     populateAgentVehicleSelect();
     toggleAgentFormFields();
   }
@@ -5875,8 +5879,92 @@
   /* -------------------------------------------------------------------
      PORTAL SELECTOR & QUOTATION / BILL CALCULATOR
      ------------------------------------------------------------------- */
+  const DEFAULT_BILL_TEMPLATE = {
+    companyName: 'DSB BOREWELLS',
+    tagline: 'KRISHNAGIRI',
+    depthLabel: 'Depth Total Cost',
+    transportLabel: 'Transport',
+    padiLabel: 'Padi',
+    grandLabel: 'Grand Total',
+    terms: ''
+  };
+
+  function getBillTemplate() {
+    return { ...DEFAULT_BILL_TEMPLATE, ...(state.data && state.data.billTemplate ? state.data.billTemplate : {}) };
+  }
+
+  function applyBillTemplate() {
+    const tpl = getBillTemplate();
+    if ($('#bill-company-name')) $('#bill-company-name').textContent = tpl.companyName;
+    if ($('#bill-company-tagline')) {
+      $('#bill-company-tagline').textContent = tpl.tagline;
+      $('#bill-company-tagline').hidden = !tpl.tagline;
+    }
+    if ($('#bill-label-transport')) $('#bill-label-transport').textContent = `${tpl.transportLabel} (Rs.)`;
+    if ($('#bill-label-padi')) $('#bill-label-padi').textContent = `${tpl.padiLabel} (Rs.)`;
+    if ($('#bill-label-depth-sum')) $('#bill-label-depth-sum').textContent = tpl.depthLabel;
+    if ($('#bill-label-extras-sum')) $('#bill-label-extras-sum').textContent = `${tpl.transportLabel} + ${tpl.padiLabel}`;
+    if ($('#bill-label-grand-total')) $('#bill-label-grand-total').textContent = `${tpl.grandLabel} (Rs.)`;
+    const termsEl = $('#bill-terms-box');
+    if (termsEl) {
+      if (tpl.terms && tpl.terms.trim()) {
+        termsEl.textContent = `Terms & Notes:\n${tpl.terms.trim()}`;
+        termsEl.hidden = false;
+      } else {
+        termsEl.textContent = '';
+        termsEl.hidden = true;
+      }
+    }
+  }
+
+  function populateBillTemplateForm() {
+    const tpl = getBillTemplate();
+    if ($('#tpl-company-name')) $('#tpl-company-name').value = tpl.companyName;
+    if ($('#tpl-tagline')) $('#tpl-tagline').value = tpl.tagline;
+    if ($('#tpl-depth-label')) $('#tpl-depth-label').value = tpl.depthLabel;
+    if ($('#tpl-transport-label')) $('#tpl-transport-label').value = tpl.transportLabel;
+    if ($('#tpl-padi-label')) $('#tpl-padi-label').value = tpl.padiLabel;
+    if ($('#tpl-grand-label')) $('#tpl-grand-label').value = tpl.grandLabel;
+    if ($('#tpl-terms')) $('#tpl-terms').value = tpl.terms || '';
+  }
+
   function initPortalAndQuotation() {
-    $('#portal-choose-quotation')?.addEventListener('click', openQuotationView);
+    $('#portal-choose-quotation')?.addEventListener('click', () => {
+      applyBillTemplate();
+      openQuotationView();
+    });
+    $('#quotation-edit-template-btn')?.addEventListener('click', () => {
+      if (!isAdmin()) return;
+      openDocumentsConsole();
+      navigateTo('admin-access');
+      setTimeout(() => {
+        $('#admin-bill-template-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    });
+    $('#admin-bill-template-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!isAdmin()) return;
+      state.data.billTemplate = {
+        companyName: ($('#tpl-company-name')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.companyName,
+        tagline: ($('#tpl-tagline')?.value || '').trim(),
+        depthLabel: ($('#tpl-depth-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.depthLabel,
+        transportLabel: ($('#tpl-transport-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.transportLabel,
+        padiLabel: ($('#tpl-padi-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.padiLabel,
+        grandLabel: ($('#tpl-grand-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.grandLabel,
+        terms: ($('#tpl-terms')?.value || '').trim()
+      };
+      applyBillTemplate();
+      saveData();
+      showToast('Bill & Quotation template saved globally!');
+    });
+    $('#tpl-reset-btn')?.addEventListener('click', () => {
+      if (!isAdmin()) return;
+      state.data.billTemplate = { ...DEFAULT_BILL_TEMPLATE };
+      populateBillTemplateForm();
+      applyBillTemplate();
+      saveData();
+      showToast('Bill template reset to default.', 'info');
+    });
     $('#portal-choose-documents')?.addEventListener('click', openDocumentsConsole);
     $('#portal-logout-btn')?.addEventListener('click', () => {
       clearAuth();
@@ -6048,8 +6136,10 @@
       const custName = ($('#bill-customer-name')?.value || '').trim();
       const custPlace = ($('#bill-customer-place')?.value || '').trim();
 
+      const tpl = getBillTemplate();
       const lines = [
-        `*DSB BOREWELLS* (${kind})`,
+        `*${tpl.companyName}* (${kind})`,
+        ...(tpl.tagline ? [tpl.tagline] : []),
         `Date: ${formatDisplayDate(dateVal)}`
       ];
       if (custName) lines.push(`Customer: ${custName}`);
@@ -6084,10 +6174,11 @@
 
       lines.push('-------------------------');
       lines.push(`Total Feet: ${totalFeet} ft`);
-      lines.push(`Depth Total Cost: Rs. ${productSum.toLocaleString('en-IN')}`);
-      if (transport > 0) lines.push(`Transport: Rs. ${transport.toLocaleString('en-IN')}`);
-      if (padi > 0) lines.push(`Padi: Rs. ${padi.toLocaleString('en-IN')}`);
-      lines.push(`*Grand Total: Rs. ${grand.toLocaleString('en-IN')}*`);
+      lines.push(`${tpl.depthLabel}: Rs. ${productSum.toLocaleString('en-IN')}`);
+      if (transport > 0) lines.push(`${tpl.transportLabel}: Rs. ${transport.toLocaleString('en-IN')}`);
+      if (padi > 0) lines.push(`${tpl.padiLabel}: Rs. ${padi.toLocaleString('en-IN')}`);
+      lines.push(`*${tpl.grandLabel}: Rs. ${grand.toLocaleString('en-IN')}*`);
+      if (tpl.terms) lines.push('', tpl.terms);
 
       const text = lines.join('\n');
 
@@ -6150,13 +6241,14 @@
         const custName = ($('#bill-customer-name')?.value || '').trim() || '—';
         const custPlace = ($('#bill-customer-place')?.value || '').trim() || '—';
 
+        const tpl = getBillTemplate();
         let y = 48;
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(20);
-        doc.text('DSB BOREWELLS', 40, y);
+        doc.text(tpl.companyName, 40, y);
         doc.setFontSize(10);
         doc.setFont('helvetica', 'normal');
-        doc.text('KRISHNAGIRI', 40, y + 16);
+        if (tpl.tagline) doc.text(tpl.tagline, 40, y + 16);
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(14);
@@ -6225,20 +6317,28 @@
 
         doc.text(`Total Feet: ${totalFeet} ft`, 320, y);
         y += 18;
-        doc.text(`Depth Total Cost:`, 320, y);
+        doc.text(`${tpl.depthLabel}:`, 320, y);
         doc.text(`Rs. ${productSum.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
         y += 18;
-        doc.text(`Transport:`, 320, y);
+        doc.text(`${tpl.transportLabel}:`, 320, y);
         doc.text(`Rs. ${transport.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
         y += 18;
-        doc.text(`Padi:`, 320, y);
+        doc.text(`${tpl.padiLabel}:`, 320, y);
         doc.text(`Rs. ${padi.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
         y += 22;
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(13);
-        doc.text(`Grand Total:`, 320, y);
+        doc.text(`${tpl.grandLabel}:`, 320, y);
         doc.text(`Rs. ${grand.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
+
+        if (tpl.terms) {
+          y += 28;
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9.5);
+          const wrappedTerms = doc.splitTextToSize(tpl.terms, 515);
+          doc.text(wrappedTerms, 40, y);
+        }
 
         const fileName = `DSB-Borewells-${kind.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${dateVal}.pdf`;
         const pdfBlob = doc.output('blob');

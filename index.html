@@ -243,6 +243,10 @@
           <span>Back</span>
         </button>
         <div class="quotation-toolbar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="quotation-edit-template-btn" data-admin-only>
+            <i data-lucide="sliders-horizontal"></i>
+            <span>Edit Bill Template</span>
+          </button>
           <button type="button" class="btn btn-secondary btn-sm" id="quotation-reset-btn">
             <i data-lucide="rotate-ccw"></i>
             <span>Clear</span>
@@ -267,8 +271,8 @@
           <div class="bill-brand">
             <img src="assets/images/dsb-brand-logo.png" alt="DSB Borewells logo" class="bill-logo" width="60" height="60">
             <div>
-              <h1 class="bill-company" data-brand-name>DSB BOREWELLS</h1>
-              <p class="bill-tagline">KRISHNAGIRI</p>
+              <h1 class="bill-company" id="bill-company-name">DSB BOREWELLS</h1>
+              <p class="bill-tagline" id="bill-company-tagline">KRISHNAGIRI</p>
             </div>
           </div>
           <div class="bill-meta">
@@ -316,12 +320,12 @@
         <div class="bill-summary-grid">
           <div class="bill-extras">
             <div class="bill-extra-row">
-              <label for="bill-transport-input">Transport (Rs.)</label>
+              <label for="bill-transport-input" id="bill-label-transport">Transport (Rs.)</label>
               <input type="number" id="bill-transport-input" class="form-control form-control-sm bill-num-input" min="0"
                 step="any" placeholder="0">
             </div>
             <div class="bill-extra-row">
-              <label for="bill-padi-input">Padi (Rs.)</label>
+              <label for="bill-padi-input" id="bill-label-padi">Padi (Rs.)</label>
               <input type="number" id="bill-padi-input" class="form-control form-control-sm bill-num-input" min="0"
                 step="any" placeholder="0">
             </div>
@@ -333,20 +337,22 @@
               <strong id="bill-total-feet" class="tabular">0 ft</strong>
             </div>
             <div class="bill-total-line">
-              <span>Depth Total Cost</span>
+              <span id="bill-label-depth-sum">Depth Total Cost</span>
               <strong id="bill-product-sum" class="tabular">Rs. 0</strong>
             </div>
             <div class="bill-total-line">
-              <span>Transport + Padi</span>
+              <span id="bill-label-extras-sum">Transport + Padi</span>
               <strong id="bill-extras-sum" class="tabular">Rs. 0</strong>
             </div>
             <div class="bill-grand-total-row">
-              <label for="bill-grand-total-input">Grand Total (Rs.)</label>
+              <label for="bill-grand-total-input" id="bill-label-grand-total">Grand Total (Rs.)</label>
               <input type="number" id="bill-grand-total-input" class="form-control bill-grand-input tabular" min="0"
                 step="any" value="0">
             </div>
           </div>
         </div>
+
+        <div id="bill-terms-box" class="bill-terms-box" hidden></div>
       </article>
     </div>
   </main>
@@ -943,6 +949,60 @@
               <span class="count-pill count-pill-yellow" id="admin-pending-count">0 Pending</span>
             </div>
             <div id="admin-pending-requests-container"></div>
+          </article>
+
+          <!-- Card 5: Bill & Quotation Template (Admin Only) -->
+          <article class="card" id="admin-bill-template-card">
+            <div class="card-header">
+              <div class="card-title-row">
+                <span class="section-icon-badge" aria-hidden="true">
+                  <i data-lucide="receipt"></i>
+                </span>
+                <div>
+                  <h2 class="card-title">Bill &amp; Quotation Template</h2>
+                  <p class="card-subtitle">Customize the company name, subtitle, field labels, and terms shown on every Bill &amp; Quotation.</p>
+                </div>
+              </div>
+            </div>
+            <form id="admin-bill-template-form" class="agent-result-form" style="padding-top:16px;">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="tpl-company-name">Bill Company Name</label>
+                  <input type="text" id="tpl-company-name" class="form-control" required>
+                </div>
+                <div class="form-group">
+                  <label for="tpl-tagline">Location / Tagline</label>
+                  <input type="text" id="tpl-tagline" class="form-control">
+                </div>
+                <div class="form-group">
+                  <label for="tpl-depth-label">Depth Cost Label</label>
+                  <input type="text" id="tpl-depth-label" class="form-control" required>
+                </div>
+                <div class="form-group">
+                  <label for="tpl-transport-label">Transport Label</label>
+                  <input type="text" id="tpl-transport-label" class="form-control" required>
+                </div>
+                <div class="form-group">
+                  <label for="tpl-padi-label">Padi Label</label>
+                  <input type="text" id="tpl-padi-label" class="form-control" required>
+                </div>
+                <div class="form-group">
+                  <label for="tpl-grand-label">Grand Total Label</label>
+                  <input type="text" id="tpl-grand-label" class="form-control" required>
+                </div>
+                <div class="form-group form-span-2">
+                  <label for="tpl-terms">Terms &amp; Conditions / Footer Note</label>
+                  <textarea id="tpl-terms" class="form-control" rows="3" placeholder="Optional terms printed at the bottom of bills and quotations"></textarea>
+                </div>
+              </div>
+              <div class="agent-actions-row">
+                <button type="button" class="btn btn-secondary btn-sm" id="tpl-reset-btn">Reset Default</button>
+                <button type="submit" class="btn btn-primary btn-sm">
+                  <i data-lucide="save"></i>
+                  <span>Save Bill Template</span>
+                </button>
+              </div>
+            </form>
           </article>
         </section>
 

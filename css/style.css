@@ -4290,6 +4290,15 @@ body.role-user [data-admin-only] {
   color: var(--accent);
 }
 
+.bill-terms-box {
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border);
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: pre-line;
+  line-height: 1.5;
+}
+
 @media (max-width: 768px) {
   .portal-cards-grid,
   .bill-customer-grid,

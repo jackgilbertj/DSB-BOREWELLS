@@ -363,6 +363,7 @@ export default async function handler(req, res) {
         updatedBy: auth.userId,
         data: {
           companyName: body.data.companyName || 'DSB BOREWELLS',
+          billTemplate: body.data.billTemplate || null,
           trucks: body.data.trucks,
           drivers: body.data.drivers
         }
