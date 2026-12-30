@@ -732,6 +732,25 @@
     return Boolean(state.auth && (state.auth.role === 'admin' || state.auth.role === 'subadmin'));
   }
 
+  const PERMISSION_DEFS = [
+    { key: 'addVehicles', label: 'Add / Edit Vehicles', desc: 'Allow adding or editing vehicles in their company' },
+    { key: 'viewDocuments', label: 'View Documents', desc: 'Allow viewing & downloading vehicle and driver documents' },
+    { key: 'viewAllCompanyVehicles', label: 'View All Company Vehicles', desc: 'See all vehicles in their company instead of only allocated ones' },
+    { key: 'addDocuments', label: 'Add / Submit Documents', desc: 'Allow submitting document updates or uploads' },
+    { key: 'addDrivers', label: 'Add / Manage Drivers', desc: 'Allow adding or editing driver profiles' },
+    { key: 'viewQuotation', label: 'Quotation & Bill', desc: 'Allow accessing the Quotation & Bill generator' },
+    { key: 'changePassword', label: 'Change Password', desc: 'Allow user to change their own login password in Settings' }
+  ];
+
+  function getUserPerm(key) {
+    if (isMainAdmin()) return true;
+    const perms = state.auth && state.auth.permissions;
+    if (!perms || typeof perms[key] !== 'boolean') {
+      return key === 'viewDocuments' || key === 'addDocuments' || key === 'viewQuotation';
+    }
+    return perms[key];
+  }
+
   function applyRoleUI() {
     const admin = isAdmin();
     const mainAdmin = isMainAdmin();
@@ -757,6 +776,23 @@
     const compFilter = $('#admin-company-filter');
     if (compFilter) {
       compFilter.hidden = !mainAdmin;
+    }
+
+    const ownPassCard = $('#settings-change-password-card');
+    if (ownPassCard) {
+      ownPassCard.hidden = mainAdmin || !getUserPerm('changePassword');
+    }
+    const navAddDoc = $('[data-nav="add-document"]');
+    if (navAddDoc) {
+      navAddDoc.hidden = !mainAdmin && !getUserPerm('addDocuments');
+    }
+    const navDocs = $('[data-nav="documents"]');
+    if (navDocs) {
+      navDocs.hidden = !mainAdmin && !getUserPerm('viewDocuments');
+    }
+    const portalQuot = $('#portal-go-quotation');
+    if (portalQuot) {
+      portalQuot.hidden = !mainAdmin && !getUserPerm('viewQuotation');
     }
   }
 
@@ -830,6 +866,7 @@
         state.auth.role = payload.role;
         if (payload.companyId !== undefined) state.auth.companyId = payload.companyId;
         if (Array.isArray(payload.allocatedVehicleIds)) state.auth.allocatedVehicleIds = payload.allocatedVehicleIds;
+        if (payload.permissions && typeof payload.permissions === 'object') state.auth.permissions = payload.permissions;
         applyRoleUI();
       }
       if (payload && Array.isArray(payload.loginLogs)) {
@@ -3541,6 +3578,10 @@
           if (Array.isArray(payload.myRequests)) {
             state.myRequests = payload.myRequests;
           }
+          if (payload && payload.permissions && typeof payload.permissions === 'object') {
+            state.auth = state.auth || {};
+            state.auth.permissions = payload.permissions;
+          }
           if (payload && !payload.empty && payload.data && Array.isArray(payload.data.trucks)) {
             state.cloudUpdatedAt = Number(payload.updatedAt || 0);
             state.data = {
@@ -5051,6 +5092,28 @@
     openModal('allocate-vehicles-modal');
   }
 
+  function openUserPermissionsModal(userId) {
+    const acc = (state.accounts || []).find((a) => a.userId === userId);
+    if (!acc || acc.role === 'admin') return;
+    $('#perms-target-userid').value = acc.userId;
+    $('#perms-modal-subtitle').textContent = `Enable or disable access permissions for "${acc.userId}".`;
+    const perms = acc.permissions || {};
+    const listEl = $('#perms-modal-list');
+    if (listEl) {
+      listEl.innerHTML = PERMISSION_DEFS.map((p) => {
+        const checked = Boolean(perms[p.key]);
+        return `<label class="perm-modal-row">
+          <div class="perm-modal-info">
+            <span class="perm-modal-title">${escapeHtml(p.label)}</span>
+            <span class="perm-modal-desc">${escapeHtml(p.desc)}</span>
+          </div>
+          <input type="checkbox" class="perm-modal-cb" value="${escapeHtml(p.key)}" ${checked ? 'checked' : ''}>
+        </label>`;
+      }).join('');
+    }
+    openModal('user-permissions-modal');
+  }
+
   function renderAdminCreds() {
     const container = $('#admin-login-creds-container');
     const countBadge = $('#admin-creds-count');
@@ -5064,6 +5127,7 @@
             role: info.role,
             companyId: info.role === 'admin' ? null : 'comp_dsb',
             allocatedVehicleIds: [],
+            permissions: {},
             password: info.password
           }));
 
@@ -5088,6 +5152,7 @@
             <th>Role</th>
             <th>Company</th>
             <th>Allocated Vehicles</th>
+            <th>Permissions</th>
             <th>Password</th>
             <th>Actions</th>
           </tr>
@@ -5106,24 +5171,34 @@
                   ? '<span class="company-badge">All Companies</span>'
                   : `<span class="company-badge">${escapeHtml(getCompanyById(acc.companyId || 'comp_dsb').name)}</span>`;
               const allocCount = Array.isArray(acc.allocatedVehicleIds) ? acc.allocatedVehicleIds.length : 0;
+              const perms = acc.permissions || {};
+              const enabledPerms = acc.role === 'admin'
+                ? PERMISSION_DEFS.length
+                : PERMISSION_DEFS.filter((p) => Boolean(perms[p.key])).length;
               const allocCell =
                 acc.role === 'admin'
                   ? '<span class="cell-sub">All Vehicles</span>'
-                  : acc.role === 'subadmin'
-                    ? '<span class="cell-sub">Company Fleet</span>'
+                  : perms.viewAllCompanyVehicles
+                    ? '<span class="cell-sub">All Company Vehicles</span>'
                     : `<span class="cell-sub">${allocCount} ${allocCount === 1 ? 'Vehicle' : 'Vehicles'}</span>`;
+              const permCell =
+                acc.role === 'admin'
+                  ? '<span class="company-badge">Full Access</span>'
+                  : `<span class="company-badge">${enabledPerms}/${PERMISSION_DEFS.length} Enabled</span>`;
               const passCell = mainAdmin
                 ? `<input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:130px;max-width:190px;">`
                 : `<span class="cell-sub">••••••••</span>`;
-              const canRemove = acc.userId !== 'jack' && acc.userId !== (state.auth && state.auth.userId) && (mainAdmin || acc.role === 'user');
+              const canRemove = mainAdmin && acc.userId !== 'jack' && acc.userId !== (state.auth && state.auth.userId);
               return `<tr>
                 <td><strong>${escapeHtml(acc.userId)}</strong></td>
                 <td>${roleBadge}</td>
                 <td>${compLabel}</td>
                 <td>${allocCell}</td>
+                <td>${permCell}</td>
                 <td>${passCell}</td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${mainAdmin && acc.role !== 'admin' ? `<button type="button" class="btn btn-secondary btn-sm" data-edit-permissions="${escapeHtml(acc.userId)}">Permissions</button>` : ''}
                     ${mainAdmin && acc.role !== 'admin' ? `<button type="button" class="btn btn-secondary btn-sm" data-allocate-user="${escapeHtml(acc.userId)}">Move / Allocate</button>` : ''}
                     ${mainAdmin ? `<button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>` : ''}
                     ${canRemove ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-cred-user="${escapeHtml(acc.userId)}">Remove</button>` : ''}
@@ -6111,11 +6186,15 @@
 
     $('#admin-add-user-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!isAdmin() || !state.auth || !state.auth.token) return;
+      if (!isMainAdmin() || !state.auth || !state.auth.token) return;
       const newUserId = ($('#admin-new-userid')?.value || '').trim();
       const newPassword = ($('#admin-new-userpass')?.value || '').trim();
       const role = $('#admin-new-userrole')?.value || 'user';
       const companyId = $('#admin-new-usercompany')?.value || 'comp_dsb';
+      const permissions = {};
+      $$('#admin-new-user-perms input[name="perm"]').forEach((cb) => {
+        permissions[cb.value] = cb.checked;
+      });
       if (!newUserId || newPassword.length < 3) {
         showToast('Enter a valid User ID and password (min 3 chars).', 'warning');
         return;
@@ -6127,7 +6206,7 @@
             'Content-Type': 'application/json',
             Authorization: `Basic ${state.auth.token}`
           },
-          body: JSON.stringify({ action: 'addUser', newUserId, newPassword, role, companyId })
+          body: JSON.stringify({ action: 'addUser', newUserId, newPassword, role, companyId, permissions })
         });
         const payload = await res.json();
         if (res.ok && Array.isArray(payload.accounts)) {
@@ -6142,6 +6221,71 @@
       } catch (err) {
         console.warn('Add user failed:', err);
         showToast('Offline: could not add user.', 'error');
+      }
+    });
+
+    $('#user-permissions-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!isMainAdmin() || !state.auth || !state.auth.token) return;
+      const targetUserId = $('#perms-target-userid')?.value;
+      const permissions = {};
+      $$('#perms-modal-list .perm-modal-cb').forEach((cb) => {
+        permissions[cb.value] = cb.checked;
+      });
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'updateUserPermissions', targetUserId, permissions })
+        });
+        const payload = await res.json();
+        if (res.ok && Array.isArray(payload.accounts)) {
+          state.accounts = payload.accounts;
+          renderAdminCreds();
+          closeModal('user-permissions-modal');
+          showToast(`Updated permissions for "${targetUserId}"!`);
+        } else {
+          showToast((payload && payload.error) || 'Could not update permissions.', 'error');
+        }
+      } catch (err) {
+        console.warn('Permissions update failed:', err);
+        showToast('Offline: could not save permissions.', 'error');
+      }
+    });
+
+    $('#settings-own-password-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.auth || !state.auth.token) return;
+      const newPassword = ($('#settings-own-new-password')?.value || '').trim();
+      if (newPassword.length < 3) {
+        showToast('Password must be at least 3 characters.', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'changeOwnPassword', newPassword })
+        });
+        const payload = await res.json();
+        if (res.ok) {
+          const newToken = btoa(`${state.auth.userId}:${newPassword}`);
+          const remember = Boolean(localStorage.getItem(STORAGE_KEYS.AUTH));
+          setAuthenticated({ ...state.auth, token: newToken }, remember);
+          $('#settings-own-password-form').reset();
+          showToast('Password updated successfully!');
+        } else {
+          showToast((payload && payload.error) || 'Could not update password.', 'error');
+        }
+      } catch (err) {
+        console.warn('Own password update failed:', err);
+        showToast('Offline: could not update password.', 'error');
       }
     });
 
@@ -6200,6 +6344,12 @@
     });
 
     $('#admin-login-creds-container')?.addEventListener('click', async (e) => {
+      const permBtn = e.target.closest('[data-edit-permissions]');
+      if (permBtn && isMainAdmin()) {
+        openUserPermissionsModal(permBtn.getAttribute('data-edit-permissions'));
+        return;
+      }
+
       const allocBtn = e.target.closest('[data-allocate-user]');
       if (allocBtn && isMainAdmin()) {
         openAllocateVehiclesModal(allocBtn.getAttribute('data-allocate-user'));

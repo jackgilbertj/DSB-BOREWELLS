@@ -14,6 +14,51 @@ const DEFAULT_USERS = {
   dsb: { password: process.env.DSB_VIEWER_PASSWORD || 'dsb123@', role: 'user', companyId: DEFAULT_COMPANY_ID, allocatedVehicleIds: [] }
 };
 
+const DEFAULT_USER_PERMISSIONS = {
+  addVehicles: false,
+  viewDocuments: true,
+  viewAllCompanyVehicles: false,
+  addDocuments: true,
+  addDrivers: false,
+  viewQuotation: true,
+  changePassword: false
+};
+
+const DEFAULT_SUBADMIN_PERMISSIONS = {
+  addVehicles: true,
+  viewDocuments: true,
+  viewAllCompanyVehicles: true,
+  addDocuments: true,
+  addDrivers: true,
+  viewQuotation: true,
+  changePassword: false
+};
+
+function normalizePermissions(raw, role) {
+  if (role === 'admin') {
+    return {
+      addVehicles: true,
+      viewDocuments: true,
+      viewAllCompanyVehicles: true,
+      addDocuments: true,
+      addDrivers: true,
+      viewQuotation: true,
+      changePassword: true
+    };
+  }
+  const base = role === 'subadmin' ? DEFAULT_SUBADMIN_PERMISSIONS : DEFAULT_USER_PERMISSIONS;
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    addVehicles: typeof src.addVehicles === 'boolean' ? src.addVehicles : base.addVehicles,
+    viewDocuments: typeof src.viewDocuments === 'boolean' ? src.viewDocuments : base.viewDocuments,
+    viewAllCompanyVehicles: typeof src.viewAllCompanyVehicles === 'boolean' ? src.viewAllCompanyVehicles : base.viewAllCompanyVehicles,
+    addDocuments: typeof src.addDocuments === 'boolean' ? src.addDocuments : base.addDocuments,
+    addDrivers: typeof src.addDrivers === 'boolean' ? src.addDrivers : base.addDrivers,
+    viewQuotation: typeof src.viewQuotation === 'boolean' ? src.viewQuotation : base.viewQuotation,
+    changePassword: typeof src.changePassword === 'boolean' ? src.changePassword : base.changePassword
+  };
+}
+
 function normalizeUserRecord(v) {
   const role = v.role === 'admin' ? 'admin' : v.role === 'subadmin' ? 'subadmin' : 'user';
   const isSuper = role === 'admin';
@@ -23,11 +68,13 @@ function normalizeUserRecord(v) {
     : Array.isArray(v.allocatedVehicleIds)
       ? [...new Set(v.allocatedVehicleIds.filter((id) => typeof id === 'string' && id.trim()))]
       : [];
+  const permissions = normalizePermissions(v.permissions, role);
   return {
     password: v.password,
     role,
     companyId,
-    allocatedVehicleIds
+    allocatedVehicleIds,
+    permissions
   };
 }
 
@@ -222,6 +269,7 @@ export default async function handler(req, res) {
         role: info.role,
         companyId: info.companyId || null,
         allocatedVehicleIds: info.allocatedVehicleIds || [],
+        permissions: info.permissions || normalizePermissions(null, info.role),
         password: role === 'admin' ? info.password : '••••••••'
       }));
   }
@@ -229,6 +277,7 @@ export default async function handler(req, res) {
   const currentAccount = authConfig.users[auth.userId];
   const userCompanyId = currentAccount ? currentAccount.companyId : DEFAULT_COMPANY_ID;
   const userAllocatedIds = new Set((currentAccount && currentAccount.allocatedVehicleIds) || []);
+  const userPermissions = (currentAccount && currentAccount.permissions) || normalizePermissions(null, auth.role);
 
   if (req.method === 'GET') {
     try {
@@ -267,6 +316,7 @@ export default async function handler(req, res) {
           userId: auth.userId,
           companyId: userCompanyId,
           allocatedVehicleIds: [...userAllocatedIds],
+          permissions: userPermissions,
           loginAt: Date.now(),
           empty: true,
           ...emptyExtras
@@ -300,20 +350,33 @@ export default async function handler(req, res) {
           });
         }
         const companyTrucks = migrated.trucks.filter((t) => t.companyId === userCompanyId);
-        const visibleTrucks =
-          auth.role === 'subadmin'
-            ? companyTrucks
-            : companyTrucks.filter((t) => userAllocatedIds.has(t.id));
+        const canViewAll = Boolean(userPermissions.viewAllCompanyVehicles);
+        const canViewDocs = Boolean(userPermissions.viewDocuments);
 
-        const visibleDrivers =
-          auth.role === 'subadmin'
-            ? migrated.drivers.filter((d) => d.companyId === userCompanyId)
-            : migrated.drivers.filter(
-                (d) =>
-                  d.companyId === userCompanyId &&
-                  (!d.assignedTruckId || userAllocatedIds.has(d.assignedTruckId)) &&
-                  userAllocatedIds.size > 0
-              );
+        let visibleTrucks = canViewAll
+          ? companyTrucks
+          : companyTrucks.filter((t) => userAllocatedIds.has(t.id));
+
+        if (!canViewDocs) {
+          visibleTrucks = visibleTrucks.map((t) => ({
+            ...t,
+            insurance: t.insurance ? { ...t.insurance, attachment: null } : {},
+            documents: []
+          }));
+        }
+
+        let visibleDrivers = canViewAll
+          ? migrated.drivers.filter((d) => d.companyId === userCompanyId)
+          : migrated.drivers.filter(
+              (d) =>
+                d.companyId === userCompanyId &&
+                (!d.assignedTruckId || userAllocatedIds.has(d.assignedTruckId)) &&
+                userAllocatedIds.size > 0
+            );
+
+        if (!canViewDocs) {
+          visibleDrivers = visibleDrivers.map((d) => ({ ...d, attachment: null }));
+        }
 
         scopedData = {
           companyName: myCompany.name,
@@ -339,6 +402,7 @@ export default async function handler(req, res) {
         userId: auth.userId,
         companyId: userCompanyId,
         allocatedVehicleIds: [...userAllocatedIds],
+        permissions: userPermissions,
         loginAt: Date.now(),
         empty: false,
         updatedAt: stored.updatedAt || 0,
@@ -357,11 +421,14 @@ export default async function handler(req, res) {
       const action = body && body.action;
 
       if (action === 'submitRequest') {
+        if (!isMainAdmin && !userPermissions.addDocuments) {
+          return res.status(403).json({ error: 'Add Documents access is disabled for your account.' });
+        }
         const reqData = body.request;
         if (!reqData || !reqData.docType) {
           return res.status(400).json({ error: 'Invalid document submission' });
         }
-        if (auth.role === 'user' && reqData.targetVehicleId && !userAllocatedIds.has(reqData.targetVehicleId)) {
+        if (auth.role === 'user' && !userPermissions.viewAllCompanyVehicles && reqData.targetVehicleId && !userAllocatedIds.has(reqData.targetVehicleId)) {
           return res.status(403).json({ error: 'You can only submit documents for your allocated vehicles' });
         }
         const existing = (await readJsonBlob(PENDING_REQUESTS_PATH)) || [];
@@ -391,6 +458,26 @@ export default async function handler(req, res) {
           ok: true,
           request: { ...item, attachment: item.attachment ? { name: item.attachment.name, size: item.attachment.size } : null }
         });
+      }
+
+      if (action === 'changeOwnPassword') {
+        if (!isMainAdmin && !userPermissions.changePassword) {
+          return res.status(403).json({ error: 'Change Password access is disabled for your account.' });
+        }
+        const newPassword = (body.newPassword || '').trim();
+        if (newPassword.length < 3) {
+          return res.status(400).json({ error: 'Password must be at least 3 characters' });
+        }
+        const nextUsers = {
+          ...authConfig.users,
+          [auth.userId]: { ...authConfig.users[auth.userId], password: newPassword }
+        };
+        await writeJsonBlob(AUTH_CONFIG_PATH, {
+          users: nextUsers,
+          deletedUsers: authConfig.deletedUsers,
+          revokedBefore: authConfig.revokedBefore
+        });
+        return res.status(200).json({ ok: true });
       }
 
       if (!isAdminOrSub) {
@@ -426,15 +513,17 @@ export default async function handler(req, res) {
       }
 
       if (action === 'addUser') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can create new users' });
+        }
         const newUserId = (body.newUserId || '').trim();
         const newPassword = (body.newPassword || '').trim();
-        const role = isMainAdmin && body.role === 'subadmin' ? 'subadmin' : 'user';
-        const targetCompanyId = isMainAdmin
-          ? (body.companyId || DEFAULT_COMPANY_ID)
-          : (userCompanyId || DEFAULT_COMPANY_ID);
+        const role = body.role === 'subadmin' ? 'subadmin' : 'user';
+        const targetCompanyId = body.companyId || DEFAULT_COMPANY_ID;
         const allocatedVehicleIds = Array.isArray(body.allocatedVehicleIds)
           ? [...new Set(body.allocatedVehicleIds.filter((id) => typeof id === 'string' && id.trim()))]
           : [];
+        const permissions = normalizePermissions(body.permissions, role);
         if (!/^[a-zA-Z0-9._-]{2,32}$/.test(newUserId)) {
           return res.status(400).json({ error: 'User ID must be 2–32 letters/numbers' });
         }
@@ -450,7 +539,8 @@ export default async function handler(req, res) {
             password: newPassword,
             role,
             companyId: targetCompanyId,
-            allocatedVehicleIds
+            allocatedVehicleIds,
+            permissions
           }
         };
         const nextDeleted = authConfig.deletedUsers.filter((id) => id !== newUserId);
@@ -461,15 +551,35 @@ export default async function handler(req, res) {
         });
         return res.status(200).json({
           ok: true,
-          accounts: Object.entries(nextUsers)
-            .filter(([, info]) => isMainAdmin || info.companyId === userCompanyId)
-            .map(([id, info]) => ({
-              userId: id,
-              role: info.role,
-              companyId: info.companyId || null,
-              allocatedVehicleIds: info.allocatedVehicleIds || [],
-              password: isMainAdmin ? info.password : '••••••••'
-            }))
+          accounts: formatAccountsFor('admin')
+        });
+      }
+
+      if (action === 'updateUserPermissions') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can update user permissions' });
+        }
+        const targetUserId = body.targetUserId;
+        const targetUser = authConfig.users[targetUserId];
+        if (!targetUser || targetUser.role === 'admin') {
+          return res.status(400).json({ error: 'Valid non-admin user required' });
+        }
+        const nextPermissions = normalizePermissions(body.permissions, targetUser.role);
+        const nextUsers = {
+          ...authConfig.users,
+          [targetUserId]: {
+            ...targetUser,
+            permissions: nextPermissions
+          }
+        };
+        await writeJsonBlob(AUTH_CONFIG_PATH, {
+          users: nextUsers,
+          deletedUsers: authConfig.deletedUsers,
+          revokedBefore: authConfig.revokedBefore
+        });
+        return res.status(200).json({
+          ok: true,
+          accounts: formatAccountsFor('admin')
         });
       }
 

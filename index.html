@@ -987,23 +987,37 @@
               </div>
               <span class="count-pill" id="admin-creds-count">0 Users</span>
             </div>
-            <form id="admin-add-user-form" class="admin-inline-form">
-              <input type="text" id="admin-new-userid" class="form-control form-control-sm"
-                placeholder="New User ID (e.g. driver1)" required>
-              <input type="text" id="admin-new-userpass" class="form-control form-control-sm"
-                placeholder="Password (min 3 chars)" required>
-              <select id="admin-new-usercompany" class="form-control form-control-sm select-auto"
-                aria-label="Assign Company" data-main-admin-only>
-                <option value="comp_dsb">DSB Borewells</option>
-              </select>
-              <select id="admin-new-userrole" class="form-control form-control-sm select-auto">
-                <option value="user">User (Allocated Vehicles Only)</option>
-                <option value="subadmin">Sub-Admin</option>
-              </select>
-              <button type="submit" class="btn btn-primary btn-sm">
-                <i data-lucide="user-plus"></i>
-                <span>Add User</span>
-              </button>
+            <form id="admin-add-user-form" class="admin-add-user-wrap" data-main-admin-only>
+              <div class="admin-inline-form" style="padding:0;">
+                <input type="text" id="admin-new-userid" class="form-control form-control-sm"
+                  placeholder="New User ID (e.g. driver1)" required>
+                <input type="text" id="admin-new-userpass" class="form-control form-control-sm"
+                  placeholder="Password (min 3 chars)" required>
+                <select id="admin-new-usercompany" class="form-control form-control-sm select-auto"
+                  aria-label="Assign Company">
+                  <option value="comp_dsb">DSB Borewells</option>
+                </select>
+                <select id="admin-new-userrole" class="form-control form-control-sm select-auto">
+                  <option value="user">User (Allocated Vehicles Only)</option>
+                  <option value="subadmin">Sub-Admin</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">
+                  <i data-lucide="user-plus"></i>
+                  <span>Add User</span>
+                </button>
+              </div>
+              <div class="new-user-perms-box">
+                <span class="new-user-perms-title">Access Granted (Enable / Disable):</span>
+                <div class="new-user-perms-grid" id="admin-new-user-perms">
+                  <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="addVehicles"> <span>Add Vehicles</span></label>
+                  <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="viewDocuments" checked> <span>View Documents</span></label>
+                  <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="viewAllCompanyVehicles"> <span>View All Vehicles</span></label>
+                  <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="addDocuments" checked> <span>Add Documents</span></label>
+                  <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="addDrivers"> <span>Add Drivers</span></label>
+                  <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="viewQuotation" checked> <span>Quotation &amp; Bill</span></label>
+                  <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="changePassword"> <span>Change Password</span></label>
+                </div>
+              </div>
             </form>
             <div id="admin-login-creds-container"></div>
           </article>
@@ -1326,6 +1340,27 @@
                       <input type="text" id="settings-company-name" class="form-control" maxlength="40" required>
                       <button type="submit" class="btn btn-primary">Save</button>
                     </div>
+                  </div>
+                </form>
+              </div>
+            </article>
+
+            <!-- Change Own Password (if enabled by Admin Jack) -->
+            <article class="card" id="settings-change-password-card" hidden>
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Change Password</h2>
+                  <p class="card-subtitle">Update your own login password.</p>
+                </div>
+              </div>
+              <div class="settings-section-body">
+                <form id="settings-own-password-form" class="form-stack">
+                  <div class="form-group">
+                    <label for="settings-own-new-password">New Password (min 3 characters)</label>
+                    <input type="password" id="settings-own-new-password" class="form-control" minlength="3" required>
+                  </div>
+                  <div>
+                    <button type="submit" class="btn btn-primary btn-sm">Update Password</button>
                   </div>
                 </form>
               </div>
@@ -1898,6 +1933,38 @@
             <button type="submit" class="btn btn-primary" id="allocate-save-btn">
               <i data-lucide="check"></i>
               <span>Save Allocation</span>
+            </button>
+          </div>
+        </footer>
+      </form>
+    </div>
+  </div>
+
+  <!-- User Permissions Modal (Super Admin Jack Only) -->
+  <div id="user-permissions-modal" class="modal-overlay" role="dialog" aria-modal="true"
+    aria-labelledby="perms-modal-title" hidden>
+    <div class="modal modal-md">
+      <header class="modal-header">
+        <div>
+          <h2 id="perms-modal-title" class="modal-title">Manage User Access</h2>
+          <p class="modal-subtitle" id="perms-modal-subtitle">Enable or disable permissions for this user at any time.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="user-permissions-modal" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </header>
+      <form id="user-permissions-form">
+        <div class="modal-body">
+          <input type="hidden" id="perms-target-userid">
+          <div id="perms-modal-list" class="perms-modal-list"></div>
+        </div>
+        <footer class="modal-footer">
+          <div class="modal-footer-left"></div>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close-modal="user-permissions-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">
+              <i data-lucide="check"></i>
+              <span>Save Permissions</span>
             </button>
           </div>
         </footer>
