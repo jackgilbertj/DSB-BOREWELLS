@@ -6,7 +6,7 @@ const AUTH_CONFIG_PATH = 'dsb-auth-config.json';
 const PENDING_REQUESTS_PATH = 'dsb-pending-requests.json';
 
 const DEFAULT_COMPANY_ID = 'comp_dsb';
-const DEFAULT_COMPANY = { id: DEFAULT_COMPANY_ID, name: 'DSB Borewells', code: 'DSB' };
+const DEFAULT_COMPANY = { id: DEFAULT_COMPANY_ID, name: 'DSB Borewells', code: 'DSB', disabled: false };
 
 const DEFAULT_USERS = {
   jack: { password: process.env.DSB_ADMIN_PASSWORD || 'Dsb@123', role: 'admin', companyId: null, allocatedVehicleIds: [] },
@@ -61,11 +61,19 @@ function migrateFleetData(rawData) {
   rawCompanies.forEach((c) => {
     if (c && c.id && c.name) {
       const id = String(c.id).trim();
+      if (id === DEFAULT_COMPANY_ID) {
+        companyMap.set(DEFAULT_COMPANY_ID, {
+          ...DEFAULT_COMPANY,
+          disabled: Boolean(c.disabled)
+        });
+        return;
+      }
       if (!companyMap.has(id)) {
         companyMap.set(id, {
           id,
           name: String(c.name).trim(),
           code: String(c.code || c.name.slice(0, 4)).trim().toUpperCase(),
+          disabled: Boolean(c.disabled),
           createdAt: c.createdAt || Date.now()
         });
       }
@@ -285,6 +293,12 @@ export default async function handler(req, res) {
         };
       } else {
         const myCompany = migrated.companies.find((c) => c.id === userCompanyId) || DEFAULT_COMPANY;
+        if (myCompany.disabled) {
+          return res.status(403).json({
+            error: `"${myCompany.name}" is temporarily disabled. Please contact Admin (Jack).`,
+            companyDisabled: true
+          });
+        }
         const companyTrucks = migrated.trucks.filter((t) => t.companyId === userCompanyId);
         const visibleTrucks =
           auth.role === 'subadmin'
@@ -524,6 +538,30 @@ export default async function handler(req, res) {
           data: nextData
         });
         return res.status(200).json({ ok: true, company: newCompany, companies: nextData.companies });
+      }
+
+      if (action === 'toggleCompanyStatus') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can enable or disable companies' });
+        }
+        const companyId = body.companyId;
+        const disabled = Boolean(body.disabled);
+        const stored = await readJsonBlob(BLOB_PATH);
+        const { data: migrated } = migrateFleetData(stored ? stored.data : {});
+        const exists = migrated.companies.some((c) => c.id === companyId);
+        if (!exists) {
+          return res.status(404).json({ error: 'Company not found' });
+        }
+        const nextCompanies = migrated.companies.map((c) =>
+          c.id === companyId ? { ...c, disabled } : c
+        );
+        const nextData = { ...migrated, companies: nextCompanies };
+        await writeJsonBlob(BLOB_PATH, {
+          updatedAt: Date.now(),
+          updatedBy: auth.userId,
+          data: nextData
+        });
+        return res.status(200).json({ ok: true, companies: nextCompanies });
       }
 
       if (action === 'deleteCompany') {

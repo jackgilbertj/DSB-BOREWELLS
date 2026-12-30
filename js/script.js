@@ -812,6 +812,17 @@
         showToast('Session ended or credentials changed. Please sign in again.', 'warning');
         return;
       }
+      if (res.status === 403) {
+        let msg = 'Company access temporarily disabled. Please contact Admin (Jack).';
+        try {
+          const errData = await res.json();
+          if (errData && errData.error) msg = errData.error;
+        } catch {}
+        clearAuth();
+        showLoginView();
+        showToast(msg, 'error');
+        return;
+      }
       if (!res.ok) return;
 
       const payload = await res.json();
@@ -1307,7 +1318,9 @@
     let html = `<button type="button" class="breadcrumb-link breadcrumb-brand-btn" data-nav="dashboard"><img src="assets/images/dsb-brand-logo.png" alt="" class="breadcrumb-logo" width="20" height="20"><span>${company}</span></button>`;
     const sep = `<span aria-hidden="true">/</span>`;
 
-    if (view === 'dashboard') {
+    if (view === 'companies') {
+      html += `${sep}<span class="breadcrumb-current">Companies</span>`;
+    } else if (view === 'dashboard') {
       html += `${sep}<span class="breadcrumb-current">Dashboard</span>`;
     } else if (view === 'vehicle-sector') {
       html += `${sep}<span class="breadcrumb-current">Vehicle Sector</span>`;
@@ -1338,6 +1351,8 @@
 
   function updateSidebarCounters() {
     const stats = computeSummaryStats();
+    const compCount = $('#nav-count-companies');
+    if (compCount) compCount.textContent = (state.data.companies || []).length || 1;
     const vsCount = $('#nav-count-vehicle-sector');
     if (vsCount) vsCount.textContent = stats.totalTrucks;
     $('#nav-count-trucks').textContent = stats.totalTrucks;
@@ -1361,6 +1376,9 @@
     $('#today-date-label').textContent = formatTodayHeader();
 
     switch (state.currentView) {
+      case 'companies':
+        renderCompaniesHub();
+        break;
       case 'dashboard':
         renderDashboard();
         break;
@@ -3402,10 +3420,11 @@
     state.viewHistory = [];
     applyRoleUI();
     syncBranding();
-    navigateTo('dashboard', { isBack: true, fromPopState });
+    const initialView = isMainAdmin() ? 'companies' : 'dashboard';
+    navigateTo(initialView, { isBack: true, fromPopState });
     startLiveSync();
     if (!fromPopState && window.history && window.history.pushState) {
-      window.history.pushState({ dsbScreen: 'app', view: 'dashboard' }, '');
+      window.history.pushState({ dsbScreen: 'app', view: initialView }, '');
     }
   }
 
@@ -3527,10 +3546,27 @@
             state.data = {
               companyName: payload.data.companyName || 'DSB BOREWELLS',
               billTemplate: payload.data.billTemplate || null,
+              companies: Array.isArray(payload.data.companies) && payload.data.companies.length > 0
+                ? payload.data.companies
+                : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB', disabled: false }],
               trucks: payload.data.trucks,
               drivers: Array.isArray(payload.data.drivers) ? payload.data.drivers : []
             };
           }
+        } else if (res.status === 403) {
+          let msg = 'Company access is disabled. Contact Admin (Jack).';
+          try {
+            const errData = await res.json();
+            if (errData && errData.error) msg = errData.error;
+          } catch {}
+          verifiedRole = null;
+          setLoginMood('sad');
+          $('#login-error-text').textContent = msg;
+          $('#login-error').hidden = false;
+          btn.disabled = false;
+          btn.innerHTML = `<span>Sign in</span><i data-lucide="arrow-right"></i>`;
+          refreshIcons();
+          return;
         } else if (res.status === 401) {
           verifiedRole = null;
         } else {
@@ -4863,6 +4899,57 @@
     </div>`;
   }
 
+  function renderCompaniesHub() {
+    const grid = $('#companies-hub-grid');
+    if (!grid) return;
+
+    const companies = (state.data.companies && state.data.companies.length > 0)
+      ? state.data.companies
+      : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB', disabled: false }];
+    const trucks = state.data.trucks || [];
+    const accounts = state.accounts || [];
+
+    const cardsHtml = companies
+      .map((c) => {
+        const isDisabled = Boolean(c.disabled);
+        const vCount = trucks.filter((t) => (t.companyId || 'comp_dsb') === c.id).length;
+        const uCount = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id).length;
+        const statusBadge = isDisabled
+          ? `<span class="status-badge status-expired"><span class="status-dot"></span>Disabled</span>`
+          : `<span class="status-badge status-valid"><span class="status-dot"></span>Active</span>`;
+        const toggleBtn = `<button type="button" class="btn ${isDisabled ? 'btn-primary' : 'btn-danger-outline'} btn-sm" data-toggle-company="${escapeHtml(c.id)}" data-next-disabled="${!isDisabled}">${isDisabled ? 'Enable' : 'Disable'}</button>`;
+
+        return `<article class="company-hub-card ${isDisabled ? 'is-disabled' : ''}" data-open-company="${escapeHtml(c.id)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(c.name)} vehicles">
+          <div>
+            <div class="company-hub-top">
+              <div>
+                <h2 class="company-hub-name">${escapeHtml(c.name)}</h2>
+                <span class="company-badge" style="margin-top:4px;">${escapeHtml(c.code || 'CMP')}</span>
+              </div>
+              ${statusBadge}
+            </div>
+            <div class="company-hub-meta" style="margin-top:12px;">
+              <span><i data-lucide="truck" style="width:14px;height:14px;vertical-align:-2px;"></i> ${vCount} ${vCount === 1 ? 'Vehicle' : 'Vehicles'}</span>
+              <span><i data-lucide="users" style="width:14px;height:14px;vertical-align:-2px;"></i> ${uCount} ${uCount === 1 ? 'User' : 'Users'}</span>
+            </div>
+          </div>
+          <div class="company-hub-actions">
+            <span class="btn btn-secondary btn-sm">Open Vehicles →</span>
+            ${toggleBtn}
+          </div>
+        </article>`;
+      })
+      .join('');
+
+    const addCard = `<button type="button" class="company-hub-card company-hub-add-card" id="companies-hub-add-card-btn">
+      <span class="kpi-icon kpi-icon-blue"><i data-lucide="plus"></i></span>
+      <strong style="font-size:15px;color:var(--text-primary);">Add New Company</strong>
+      <span class="cell-sub">Create another company &amp; allocate vehicles</span>
+    </button>`;
+
+    grid.innerHTML = cardsHtml + addCard;
+  }
+
   function renderAdminCompanies() {
     const container = $('#admin-companies-container');
     const countBadge = $('#admin-companies-count');
@@ -4870,7 +4957,7 @@
 
     const companies = (state.data.companies && state.data.companies.length > 0)
       ? state.data.companies
-      : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB' }];
+      : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB', disabled: false }];
     if (countBadge) {
       countBadge.textContent = `${companies.length} ${companies.length === 1 ? 'Company' : 'Companies'}`;
     }
@@ -4883,7 +4970,7 @@
         <thead>
           <tr>
             <th>Company</th>
-            <th>Code</th>
+            <th>Status</th>
             <th>Vehicles</th>
             <th>Users</th>
             <th>Actions</th>
@@ -4892,17 +4979,22 @@
         <tbody>
           ${companies
             .map((c) => {
+              const isDisabled = Boolean(c.disabled);
               const vCount = trucks.filter((t) => (t.companyId || 'comp_dsb') === c.id).length;
               const uCount = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id).length;
               const canDelete = c.id !== 'comp_dsb' && vCount === 0 && uCount === 0;
+              const statusBadge = isDisabled
+                ? `<span class="status-badge status-expired"><span class="status-dot"></span>Disabled</span>`
+                : `<span class="status-badge status-valid"><span class="status-dot"></span>Active</span>`;
               return `<tr>
-                <td><strong>${escapeHtml(c.name)}</strong></td>
-                <td><span class="company-badge">${escapeHtml(c.code || 'CMP')}</span></td>
+                <td><strong>${escapeHtml(c.name)}</strong> <span class="company-badge">${escapeHtml(c.code || 'CMP')}</span></td>
+                <td>${statusBadge}</td>
                 <td>${vCount}</td>
                 <td>${uCount}</td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     <button type="button" class="btn btn-secondary btn-sm" data-focus-company="${escapeHtml(c.id)}">View Fleet</button>
+                    <button type="button" class="btn ${isDisabled ? 'btn-primary' : 'btn-danger-outline'} btn-sm" data-toggle-company="${escapeHtml(c.id)}" data-next-disabled="${!isDisabled}">${isDisabled ? 'Enable' : 'Disable'}</button>
                     ${canDelete ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-company="${escapeHtml(c.id)}">Delete</button>` : ''}
                   </div>
                 </td>
@@ -5907,7 +5999,78 @@
       }
     });
 
+    async function toggleCompanyDisabled(companyId, disabled) {
+      if (!isMainAdmin() || !state.auth || !state.auth.token) return;
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'toggleCompanyStatus', companyId, disabled })
+        });
+        const payload = await res.json();
+        if (res.ok && Array.isArray(payload.companies)) {
+          state.data.companies = payload.companies;
+          populateCompanySelects();
+          renderAdminCompanies();
+          if (state.currentView === 'companies') renderCompaniesHub();
+          refreshIcons();
+          const compName = getCompanyById(companyId).name;
+          showToast(
+            disabled ? `Disabled "${compName}" until re-enabled.` : `Enabled "${compName}"!`,
+            disabled ? 'warning' : 'success'
+          );
+        } else {
+          showToast((payload && payload.error) || 'Could not update company status.', 'error');
+        }
+      } catch (err) {
+        console.warn('Toggle company failed:', err);
+        showToast('Offline: could not update company status.', 'error');
+      }
+    }
+
+    $('#companies-view-add-btn')?.addEventListener('click', () => {
+      if (!isMainAdmin()) return;
+      $('#company-modal-form')?.reset();
+      openModal('company-modal');
+    });
+
+    $('#companies-hub-grid')?.addEventListener('click', (e) => {
+      if (e.target.closest('#companies-hub-add-card-btn')) {
+        if (!isMainAdmin()) return;
+        $('#company-modal-form')?.reset();
+        openModal('company-modal');
+        return;
+      }
+      const toggleBtn = e.target.closest('[data-toggle-company]');
+      if (toggleBtn) {
+        e.stopPropagation();
+        const cid = toggleBtn.getAttribute('data-toggle-company');
+        const nextDisabled = toggleBtn.getAttribute('data-next-disabled') === 'true';
+        toggleCompanyDisabled(cid, nextDisabled);
+        return;
+      }
+      const card = e.target.closest('[data-open-company]');
+      if (card) {
+        const cid = card.getAttribute('data-open-company');
+        state.selectedCompanyId = cid;
+        if ($('#admin-company-filter')) $('#admin-company-filter').value = cid;
+        syncBranding();
+        navigateTo('vehicle-sector');
+      }
+    });
+
     $('#admin-companies-container')?.addEventListener('click', async (e) => {
+      const toggleBtn = e.target.closest('[data-toggle-company]');
+      if (toggleBtn) {
+        const cid = toggleBtn.getAttribute('data-toggle-company');
+        const nextDisabled = toggleBtn.getAttribute('data-next-disabled') === 'true';
+        toggleCompanyDisabled(cid, nextDisabled);
+        return;
+      }
+
       const focusBtn = e.target.closest('[data-focus-company]');
       if (focusBtn) {
         const cid = focusBtn.getAttribute('data-focus-company');

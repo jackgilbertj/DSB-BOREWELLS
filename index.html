@@ -395,6 +395,19 @@
           </li>
         </ul>
 
+        <div data-main-admin-only>
+          <p class="nav-section-label">Companies</p>
+          <ul class="nav-list">
+            <li>
+              <button type="button" class="nav-item" data-nav="companies">
+                <i data-lucide="building-2"></i>
+                <span>Companies</span>
+                <span class="nav-count" id="nav-count-companies">1</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
         <p class="nav-section-label">Vehicle Sector</p>
         <ul class="nav-list">
           <li>
@@ -536,6 +549,25 @@
 
       <!-- Scrollable Main Content -->
       <main id="main-content" class="content-area" tabindex="-1">
+        <!-- View 0: Companies Hub (Super Admin Jack Only) -->
+        <section id="view-companies" class="page-view" aria-labelledby="companies-view-title" hidden>
+          <header class="page-header">
+            <div>
+              <h1 id="companies-view-title" class="page-title">Companies</h1>
+              <p class="page-subtitle">Select a company to view its vehicles &amp; documents, add a new company, or
+                temporarily enable/disable access.</p>
+            </div>
+            <div class="page-actions" data-main-admin-only>
+              <button type="button" class="btn btn-primary" id="companies-view-add-btn">
+                <i data-lucide="plus"></i>
+                <span>Add New Company</span>
+              </button>
+            </div>
+          </header>
+
+          <div id="companies-hub-grid" class="companies-hub-grid" aria-live="polite"></div>
+        </section>
+
         <!-- View 1: Dashboard Overview -->
         <section id="view-dashboard" class="page-view" aria-labelledby="dashboard-title">
           <header class="page-header">

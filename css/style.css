@@ -4572,3 +4572,93 @@ body.role-user [data-admin-only] {
     font-size: 13px;
   }
 }
+
+/* =====================================================================
+   COMPANIES HUB VIEW (SUPER ADMIN)
+   ===================================================================== */
+.companies-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-2);
+}
+
+.company-hub-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background-color: var(--bg-surface);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+
+.company-hub-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.company-hub-card.is-disabled {
+  border-color: var(--danger);
+  background-color: var(--bg-subtle);
+  opacity: 0.9;
+}
+
+.company-hub-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.company-hub-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.company-hub-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+
+.company-hub-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.company-hub-add-card {
+  border: 2px dashed var(--border-strong);
+  background-color: var(--bg-subtle);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 168px;
+}
+
+.company-hub-add-card:hover {
+  border-color: var(--accent);
+  background-color: var(--bg-surface);
+}
+
+@media (max-width: 600px) {
+  .companies-hub-grid {
+    grid-template-columns: 1fr;
+  }
+  .company-hub-card {
+    padding: var(--space-2);
+  }
+}
