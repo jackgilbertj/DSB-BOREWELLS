@@ -5982,6 +5982,77 @@
       window.print();
     });
 
+    $('#quotation-text-share-btn')?.addEventListener('click', async () => {
+      const kind = $('#bill-doc-kind')?.value || 'QUOTATION';
+      const dateVal = dateInput?.value || toISODateLocal(getTodayLocal());
+      const custName = ($('#bill-customer-name')?.value || '').trim();
+      const custPlace = ($('#bill-customer-place')?.value || '').trim();
+
+      const lines = [
+        `*DSB BOREWELLS* (${kind})`,
+        `Date: ${formatDisplayDate(dateVal)}`
+      ];
+      if (custName) lines.push(`Customer: ${custName}`);
+      if (custPlace) lines.push(`Site / Phone: ${custPlace}`);
+      lines.push('-------------------------');
+
+      let totalFeet = 0;
+      let productSum = 0;
+      SLABS.forEach((s, idx) => {
+        const feet = Number($(`[data-slab-feet="${idx}"]`)?.value || 0);
+        const rate = Number($(`[data-slab-rate="${idx}"]`)?.value || 0);
+        const amt = Number($(`[data-slab-amount="${idx}"]`)?.value || 0);
+        if (rate === 0 && amt === 0) return;
+        totalFeet += feet;
+        productSum += amt;
+        lines.push(`${s.label}: ${feet} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
+      });
+
+      const transport = Number(transportInput.value || 0);
+      const padi = Number(padiInput.value || 0);
+      const grand = Number(grandInput.value || 0);
+
+      lines.push('-------------------------');
+      lines.push(`Total Feet: ${totalFeet} ft`);
+      lines.push(`Product Sum: Rs. ${productSum.toLocaleString('en-IN')}`);
+      if (transport > 0) lines.push(`Transport: Rs. ${transport.toLocaleString('en-IN')}`);
+      if (padi > 0) lines.push(`Padi: Rs. ${padi.toLocaleString('en-IN')}`);
+      lines.push(`*Grand Total: Rs. ${grand.toLocaleString('en-IN')}*`);
+
+      const text = lines.join('\n');
+
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        showToast('Bill text copied to clipboard!');
+      } catch {
+        showToast('Ready to share bill text.', 'info');
+      }
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: `DSB Borewells ${kind}`,
+            text
+          });
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            console.warn('Share cancelled/failed:', err);
+          }
+        }
+      }
+    });
+
     function loadJsPdfScript() {
       return new Promise((resolve, reject) => {
         if (window.jspdf && window.jspdf.jsPDF) {
