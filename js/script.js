@@ -739,6 +739,7 @@
     { key: 'addDocuments', label: 'Add / Submit Documents', desc: 'Allow submitting document updates or uploads' },
     { key: 'addDrivers', label: 'Add / Manage Drivers', desc: 'Allow adding or editing driver profiles' },
     { key: 'viewQuotation', label: 'Quotation & Bill', desc: 'Allow accessing the Quotation & Bill generator' },
+    { key: 'editTemplate', label: 'Edit Template Access', desc: 'Allow editing Quotation & Bill template rows and labels' },
     { key: 'changePassword', label: 'Change Password', desc: 'Allow user to change their own login password in Settings' }
   ];
 
@@ -793,6 +794,14 @@
     const portalQuot = $('#portal-go-quotation');
     if (portalQuot) {
       portalQuot.hidden = !mainAdmin && !getUserPerm('viewQuotation');
+    }
+    const quotEditBtn = $('#quotation-edit-template-btn');
+    if (quotEditBtn) {
+      quotEditBtn.hidden = !(mainAdmin || getUserPerm('editTemplate'));
+    }
+    const billCompSel = $('#bill-company-select');
+    if (billCompSel) {
+      billCompSel.hidden = !mainAdmin;
     }
   }
 
@@ -909,6 +918,7 @@
           state.data = {
             companyName: payload.data.companyName || 'DSB BOREWELLS',
             billTemplate: payload.data.billTemplate || null,
+            billTemplates: payload.data.billTemplates && typeof payload.data.billTemplates === 'object' ? payload.data.billTemplates : {},
             companies: Array.isArray(payload.data.companies) && payload.data.companies.length > 0
               ? payload.data.companies
               : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB' }],
@@ -1041,7 +1051,7 @@
       state.selectedCompanyId = filterSel.value;
     }
 
-    ['#admin-new-usercompany', '#truck-company', '#allocate-user-company'].forEach((selId) => {
+    ['#admin-new-usercompany', '#truck-company', '#allocate-user-company', '#bill-company-select', '#tpl-company-select'].forEach((selId) => {
       const el = $(selId);
       if (!el) return;
       const prev = el.value;
@@ -1283,7 +1293,7 @@
      NAVIGATION & VIEW SWITCHING
      ------------------------------------------------------------------- */
   function navigateTo(view, options = {}) {
-    if (view === 'admin-access' && !isAdmin()) {
+    if (view === 'admin-access' && !isAdmin() && !getUserPerm('editTemplate')) {
       showToast('Admin access only.', 'warning');
       view = 'dashboard';
     }
@@ -3587,6 +3597,7 @@
             state.data = {
               companyName: payload.data.companyName || 'DSB BOREWELLS',
               billTemplate: payload.data.billTemplate || null,
+              billTemplates: payload.data.billTemplates && typeof payload.data.billTemplates === 'object' ? payload.data.billTemplates : {},
               companies: Array.isArray(payload.data.companies) && payload.data.companies.length > 0
                 ? payload.data.companies
                 : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB', disabled: false }],
@@ -5325,15 +5336,25 @@
   }
 
   function renderAdminAccessView() {
-    if (!isAdmin()) return;
+    const canEditTpl = isMainAdmin() || getUserPerm('editTemplate');
+    if (!isAdmin() && !canEditTpl) return;
+    const onlyTpl = !isAdmin() && canEditTpl;
+    const adminGrid = $('#view-admin-access .admin-access-grid');
+    if (adminGrid) adminGrid.hidden = onlyTpl;
+    if ($('#admin-companies-card')) $('#admin-companies-card').hidden = onlyTpl || !isMainAdmin();
+    if ($('#admin-login-creds-container')?.closest('.card')) $('#admin-login-creds-container').closest('.card').hidden = onlyTpl;
+    if ($('#admin-pending-requests-container')?.closest('.card')) $('#admin-pending-requests-container').closest('.card').hidden = onlyTpl;
+
     populateCompanySelects();
-    renderAdminCompanies();
-    renderAdminLoginLogs();
-    renderAdminCreds();
-    renderAdminPendingRequests();
+    if (!onlyTpl) {
+      renderAdminCompanies();
+      renderAdminLoginLogs();
+      renderAdminCreds();
+      renderAdminPendingRequests();
+      populateAgentVehicleSelect();
+      toggleAgentFormFields();
+    }
     populateBillTemplateForm();
-    populateAgentVehicleSelect();
-    toggleAgentFormFields();
   }
 
   function populateUserReqVehicleSelect() {
@@ -6604,14 +6625,55 @@
     terms: ''
   };
 
-  function getBillTemplate() {
-    const raw = state.data && state.data.billTemplate ? state.data.billTemplate : {};
+  const DEFAULT_BILL_ROWS = [
+    { id: 'r1', label: '0 – 300 ft', defaultQty: 300, kind: 'slab' },
+    { id: 'r2', label: '300 – 400 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r3', label: '400 – 500 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r4', label: '500 – 600 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r5', label: '600 – 700 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r6', label: '700 – 800 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r7', label: '800 – 900 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r8', label: '900 – 1000 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r9', label: '1000 – 1100 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r10', label: '1100 – 1200 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r11', label: '1200 – 1300 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r12', label: '1300 – 1400 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'r13', label: '1400 – 1500 ft', defaultQty: 100, kind: 'slab' },
+    { id: 'pvc1', label: 'PVC', defaultQty: 100, kind: 'pvc' },
+    { id: 'pvc2', label: 'PVC', defaultQty: 100, kind: 'pvc' },
+    { id: 'pvc3', label: 'PVC', defaultQty: 100, kind: 'pvc' },
+    { id: 'ex1', label: 'Extra Hour', defaultQty: 0, kind: 'extra' }
+  ];
+
+  function getActiveBillCompanyId(companyIdOverride = null) {
+    if (!isMainAdmin()) {
+      return (state.auth && state.auth.companyId) || 'comp_dsb';
+    }
+    if (companyIdOverride) return companyIdOverride;
+    const selVal = $('#bill-company-select')?.value;
+    if (selVal) return selVal;
+    return state.selectedCompanyId && state.selectedCompanyId !== 'all' ? state.selectedCompanyId : 'comp_dsb';
+  }
+
+  function getBillTemplate(companyIdOverride = null) {
+    const cid = getActiveBillCompanyId(companyIdOverride);
+    const compName = !isMainAdmin()
+      ? (state.data.companyName || getCompanyById(cid).name)
+      : getCompanyById(cid).name;
+    const map = state.data && state.data.billTemplates ? state.data.billTemplates : {};
+    const raw = map[cid] || (cid === 'comp_dsb' && state.data ? state.data.billTemplate : null) || {};
     return {
       ...DEFAULT_BILL_TEMPLATE,
       ...raw,
+      companyName: isMainAdmin() ? (raw.companyName || compName) : compName,
+      showTransport: raw.showTransport !== false,
+      showPadi: raw.showPadi !== false,
+      rows: Array.isArray(raw.rows) ? raw.rows : clone(DEFAULT_BILL_ROWS),
       customFields: Array.isArray(raw.customFields) ? raw.customFields : []
     };
   }
+
+  let renderBillRowsHook = null;
 
   function applyBillTemplate() {
     const tpl = getBillTemplate();
@@ -6620,13 +6682,17 @@
       $('#bill-company-tagline').textContent = tpl.tagline;
       $('#bill-company-tagline').hidden = !tpl.tagline;
     }
+    if ($('#bill-transport-row')) $('#bill-transport-row').hidden = !tpl.showTransport;
+    if ($('#bill-padi-row')) $('#bill-padi-row').hidden = !tpl.showPadi;
     if ($('#bill-label-transport')) $('#bill-label-transport').textContent = `${tpl.transportLabel} (Rs.)`;
     if ($('#bill-label-padi')) $('#bill-label-padi').textContent = `${tpl.padiLabel} (Rs.)`;
     if ($('#bill-label-depth-sum')) $('#bill-label-depth-sum').textContent = tpl.depthLabel;
     if ($('#bill-label-extras-sum')) {
-      $('#bill-label-extras-sum').textContent = tpl.customFields.length
-        ? `${tpl.transportLabel} + ${tpl.padiLabel} + Extras`
-        : `${tpl.transportLabel} + ${tpl.padiLabel}`;
+      const parts = [];
+      if (tpl.showTransport) parts.push(tpl.transportLabel);
+      if (tpl.showPadi) parts.push(tpl.padiLabel);
+      if (tpl.customFields.length) parts.push('Extras');
+      $('#bill-label-extras-sum').textContent = parts.length ? parts.join(' + ') : 'Extras';
     }
     if ($('#bill-label-grand-total')) $('#bill-label-grand-total').textContent = `${tpl.grandLabel} (Rs.)`;
 
@@ -6658,9 +6724,39 @@
         termsEl.hidden = true;
       }
     }
+
+    if (typeof renderBillRowsHook === 'function') {
+      renderBillRowsHook();
+    }
   }
 
   let tempTemplateCustomFields = [];
+  let tempTemplateRows = [];
+
+  function renderTemplateRowsEditor() {
+    const listEl = $('#tpl-rows-editor-list');
+    if (!listEl) return;
+    if (tempTemplateRows.length === 0) {
+      listEl.innerHTML = '<span class="cell-sub" style="padding:8px;">No bill rows. Click "+ Add Bill Row" to add rows.</span>';
+      return;
+    }
+    listEl.innerHTML = tempTemplateRows
+      .map(
+        (r, idx) => `
+        <div class="tpl-row-tile">
+          <input type="text" class="form-control form-control-sm" data-tpl-row-label="${idx}" value="${escapeHtml(r.label)}" placeholder="Row label (e.g. 0 - 300 ft)" required>
+          <input type="number" class="form-control form-control-sm" data-tpl-row-qty="${idx}" value="${Number(r.defaultQty || 0)}" min="0" step="any" placeholder="Default ft/hr">
+          <select class="form-control form-control-sm" data-tpl-row-kind="${idx}">
+            <option value="slab" ${r.kind === 'slab' ? 'selected' : ''}>Depth Slab</option>
+            <option value="pvc" ${r.kind === 'pvc' ? 'selected' : ''}>PVC Inch</option>
+            <option value="extra" ${r.kind === 'extra' ? 'selected' : ''}>Extra Hour</option>
+          </select>
+          <button type="button" class="btn btn-danger-outline btn-sm" data-tpl-row-remove="${idx}">Remove</button>
+        </div>
+      `
+      )
+      .join('');
+  }
 
   function renderTemplateCustomFieldsEditor() {
     const listEl = $('#tpl-custom-fields-list');
@@ -6681,34 +6777,87 @@
       .join('');
   }
 
-  function populateBillTemplateForm() {
-    const tpl = getBillTemplate();
+  function populateBillTemplateForm(companyIdOverride = null) {
+    populateCompanySelects();
+    const cid = companyIdOverride || $('#tpl-company-select')?.value || getActiveBillCompanyId();
+    if ($('#tpl-company-select')) $('#tpl-company-select').value = cid;
+    const tpl = getBillTemplate(cid);
     if ($('#tpl-company-name')) $('#tpl-company-name').value = tpl.companyName;
     if ($('#tpl-tagline')) $('#tpl-tagline').value = tpl.tagline;
     if ($('#tpl-depth-label')) $('#tpl-depth-label').value = tpl.depthLabel;
     if ($('#tpl-transport-label')) $('#tpl-transport-label').value = tpl.transportLabel;
+    if ($('#tpl-show-transport')) $('#tpl-show-transport').checked = tpl.showTransport !== false;
     if ($('#tpl-padi-label')) $('#tpl-padi-label').value = tpl.padiLabel;
+    if ($('#tpl-show-padi')) $('#tpl-show-padi').checked = tpl.showPadi !== false;
     if ($('#tpl-grand-label')) $('#tpl-grand-label').value = tpl.grandLabel;
     if ($('#tpl-terms')) $('#tpl-terms').value = tpl.terms || '';
+    tempTemplateRows = tpl.rows.map((r) => ({
+      id: r.id || uid('row'),
+      label: r.label || '',
+      defaultQty: Number(r.defaultQty || 0),
+      kind: r.kind || 'slab'
+    }));
     tempTemplateCustomFields = tpl.customFields.map((f) => ({ id: f.id, label: f.label }));
+    renderTemplateRowsEditor();
     renderTemplateCustomFieldsEditor();
   }
 
   function initPortalAndQuotation() {
+    applyBillTemplate();
     $('#portal-choose-quotation')?.addEventListener('click', () => {
+      populateCompanySelects();
+      if ($('#bill-company-select') && isMainAdmin()) {
+        $('#bill-company-select').value =
+          state.selectedCompanyId && state.selectedCompanyId !== 'all' ? state.selectedCompanyId : 'comp_dsb';
+      }
       applyBillTemplate();
       openQuotationView(false);
     });
+    $('#bill-company-select')?.addEventListener('change', () => {
+      applyBillTemplate();
+    });
+    $('#tpl-company-select')?.addEventListener('change', (e) => {
+      populateBillTemplateForm(e.target.value);
+    });
     $('#quotation-edit-template-btn')?.addEventListener('click', () => {
-      if (!isAdmin()) return;
+      if (!isMainAdmin() && !getUserPerm('editTemplate')) return;
+      const activeCid = getActiveBillCompanyId();
       openDocumentsConsole(false);
       navigateTo('admin-access');
       setTimeout(() => {
+        populateBillTemplateForm(activeCid);
         $('#admin-bill-template-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 120);
     });
+    $('#tpl-add-row-btn')?.addEventListener('click', () => {
+      if (!isMainAdmin() && !getUserPerm('editTemplate')) return;
+      tempTemplateRows.push({ id: uid('row'), label: 'New Row', defaultQty: 100, kind: 'slab' });
+      renderTemplateRowsEditor();
+    });
+    $('#tpl-rows-editor-list')?.addEventListener('input', (e) => {
+      const lIdx = e.target.getAttribute('data-tpl-row-label');
+      const qIdx = e.target.getAttribute('data-tpl-row-qty');
+      if (lIdx !== null && tempTemplateRows[Number(lIdx)]) {
+        tempTemplateRows[Number(lIdx)].label = e.target.value;
+      } else if (qIdx !== null && tempTemplateRows[Number(qIdx)]) {
+        tempTemplateRows[Number(qIdx)].defaultQty = Number(e.target.value || 0);
+      }
+    });
+    $('#tpl-rows-editor-list')?.addEventListener('change', (e) => {
+      const kIdx = e.target.getAttribute('data-tpl-row-kind');
+      if (kIdx !== null && tempTemplateRows[Number(kIdx)]) {
+        tempTemplateRows[Number(kIdx)].kind = e.target.value;
+      }
+    });
+    $('#tpl-rows-editor-list')?.addEventListener('click', (e) => {
+      const rmBtn = e.target.closest('[data-tpl-row-remove]');
+      if (!rmBtn) return;
+      const idx = Number(rmBtn.getAttribute('data-tpl-row-remove'));
+      tempTemplateRows.splice(idx, 1);
+      renderTemplateRowsEditor();
+    });
     $('#tpl-add-field-btn')?.addEventListener('click', () => {
-      if (!isAdmin()) return;
+      if (!isMainAdmin() && !getUserPerm('editTemplate')) return;
       tempTemplateCustomFields.push({ id: uid('cf'), label: '' });
       renderTemplateCustomFieldsEditor();
       refreshIcons();
@@ -6726,32 +6875,86 @@
       tempTemplateCustomFields.splice(idx, 1);
       renderTemplateCustomFieldsEditor();
     });
-    $('#admin-bill-template-form')?.addEventListener('submit', (e) => {
+    $('#admin-bill-template-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!isAdmin()) return;
+      if (!isMainAdmin() && !getUserPerm('editTemplate')) return;
+      const targetCompanyId = isMainAdmin()
+        ? ($('#tpl-company-select')?.value || 'comp_dsb')
+        : getActiveBillCompanyId();
+      const cleanedRows = tempTemplateRows
+        .map((r) => ({
+          id: r.id || uid('row'),
+          label: (r.label || '').trim(),
+          defaultQty: Math.max(0, Number(r.defaultQty || 0)),
+          kind: r.kind === 'pvc' || r.kind === 'extra' ? r.kind : 'slab'
+        }))
+        .filter((r) => r.label.length > 0);
       const cleanedCustomFields = tempTemplateCustomFields
         .map((f) => ({ id: f.id || uid('cf'), label: (f.label || '').trim() }))
         .filter((f) => f.label.length > 0);
-      state.data.billTemplate = {
-        companyName: ($('#tpl-company-name')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.companyName,
+      const newTpl = {
+        companyName: ($('#tpl-company-name')?.value || '').trim() || getCompanyById(targetCompanyId).name,
         tagline: ($('#tpl-tagline')?.value || '').trim(),
         depthLabel: ($('#tpl-depth-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.depthLabel,
         transportLabel: ($('#tpl-transport-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.transportLabel,
+        showTransport: Boolean($('#tpl-show-transport')?.checked),
         padiLabel: ($('#tpl-padi-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.padiLabel,
+        showPadi: Boolean($('#tpl-show-padi')?.checked),
         grandLabel: ($('#tpl-grand-label')?.value || '').trim() || DEFAULT_BILL_TEMPLATE.grandLabel,
+        rows: cleanedRows,
         customFields: cleanedCustomFields,
         terms: ($('#tpl-terms')?.value || '').trim()
       };
-      applyBillTemplate();
-      saveData();
-      showToast('Bill & Quotation template saved globally!');
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'saveCompanyBillTemplate', companyId: targetCompanyId, template: newTpl })
+        });
+        const payload = await res.json();
+        if (res.ok) {
+          state.data.billTemplates = payload.billTemplates || { ...(state.data.billTemplates || {}), [targetCompanyId]: newTpl };
+          if (targetCompanyId === 'comp_dsb') state.data.billTemplate = newTpl;
+          applyBillTemplate();
+          showToast(`Saved Bill Template for ${getCompanyById(targetCompanyId).name}!`);
+        } else {
+          showToast((payload && payload.error) || 'Could not save bill template.', 'error');
+        }
+      } catch (err) {
+        console.warn('Save template failed:', err);
+        showToast('Offline: could not save bill template.', 'error');
+      }
     });
-    $('#tpl-reset-btn')?.addEventListener('click', () => {
-      if (!isAdmin()) return;
-      state.data.billTemplate = { ...DEFAULT_BILL_TEMPLATE, customFields: [] };
-      populateBillTemplateForm();
+    $('#tpl-reset-btn')?.addEventListener('click', async () => {
+      if (!isMainAdmin() && !getUserPerm('editTemplate')) return;
+      const targetCompanyId = isMainAdmin()
+        ? ($('#tpl-company-select')?.value || 'comp_dsb')
+        : getActiveBillCompanyId();
+      const resetTpl = {
+        ...DEFAULT_BILL_TEMPLATE,
+        companyName: getCompanyById(targetCompanyId).name,
+        showTransport: true,
+        showPadi: true,
+        rows: clone(DEFAULT_BILL_ROWS),
+        customFields: []
+      };
+      state.data.billTemplates = { ...(state.data.billTemplates || {}), [targetCompanyId]: resetTpl };
+      if (targetCompanyId === 'comp_dsb') state.data.billTemplate = resetTpl;
+      populateBillTemplateForm(targetCompanyId);
       applyBillTemplate();
-      saveData();
+      try {
+        await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'saveCompanyBillTemplate', companyId: targetCompanyId, template: resetTpl })
+        });
+      } catch {}
       showToast('Bill template reset to default.', 'info');
     });
     $('#portal-choose-documents')?.addEventListener('click', () => openDocumentsConsole(false));
@@ -6788,87 +6991,62 @@
     const dateInput = $('#bill-date-input');
     if (!tbody || !transportInput || !padiInput || !grandInput) return;
 
-    const SLABS = [
-      { label: '0 – 300 ft', defaultFeet: 300 },
-      { label: '300 – 400 ft', defaultFeet: 100 },
-      { label: '400 – 500 ft', defaultFeet: 100 },
-      { label: '500 – 600 ft', defaultFeet: 100 },
-      { label: '600 – 700 ft', defaultFeet: 100 },
-      { label: '700 – 800 ft', defaultFeet: 100 },
-      { label: '800 – 900 ft', defaultFeet: 100 },
-      { label: '900 – 1000 ft', defaultFeet: 100 },
-      { label: '1000 – 1100 ft', defaultFeet: 100 },
-      { label: '1100 – 1200 ft', defaultFeet: 100 },
-      { label: '1200 – 1300 ft', defaultFeet: 100 },
-      { label: '1300 – 1400 ft', defaultFeet: 100 },
-      { label: '1400 – 1500 ft', defaultFeet: 100 }
-    ];
-
-    const PVC_COUNT = 3;
-
     if (dateInput && !dateInput.value) {
       dateInput.value = toISODateLocal(getTodayLocal());
     }
 
     function renderSlabs() {
-      const slabRows = SLABS.map(
-        (s, idx) => `
-        <tr data-slab-row="${idx}">
-          <td><strong>${escapeHtml(s.label)}</strong></td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-slab-feet="${idx}" min="0" step="any" value="${s.defaultFeet}" aria-label="${escapeHtml(s.label)} feet"></td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-slab-rate="${idx}" min="0" step="any" placeholder="0" aria-label="${escapeHtml(s.label)} rate"></td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-slab-amount="${idx}" min="0" step="any" value="0" aria-label="${escapeHtml(s.label)} amount"></td>
-        </tr>
-      `
-      ).join('');
-
-      const pvcRows = Array.from({ length: PVC_COUNT }, (_, idx) => `
-        <tr data-pvc-row="${idx}">
-          <td>
-            <span class="bill-pvc-label">
-              <span>PVC</span>
-              <input type="text" class="form-control form-control-sm bill-pvc-inch" data-pvc-inch="${idx}" placeholder="__" aria-label="PVC ${idx + 1} inch size">
-              <span>inch</span>
-            </span>
-          </td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-pvc-feet="${idx}" min="0" step="any" value="100" aria-label="PVC ${idx + 1} feet"></td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-pvc-rate="${idx}" min="0" step="any" placeholder="0" aria-label="PVC ${idx + 1} rate"></td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-pvc-amount="${idx}" min="0" step="any" value="0" aria-label="PVC ${idx + 1} amount"></td>
-        </tr>
-      `).join('');
-
-      const extraHourRow = `
-        <tr data-extra-hour-row>
-          <td><strong>Extra Hour</strong></td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-extra-hours min="0" step="any" placeholder="0" aria-label="Extra hours"></td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-extra-rate min="0" step="any" placeholder="0" aria-label="Rate per hour"></td>
-          <td><input type="number" class="form-control form-control-sm bill-num-input" data-extra-amount min="0" step="any" value="0" aria-label="Extra hour amount"></td>
-        </tr>
-      `;
-
-      tbody.innerHTML = slabRows + pvcRows + extraHourRow;
+      const tpl = getBillTemplate();
+      const rows = tpl.rows || [];
+      tbody.innerHTML = rows
+        .map((r, idx) => {
+          if (r.kind === 'pvc') {
+            return `<tr data-bill-row="${idx}" data-row-kind="pvc">
+              <td>
+                <span class="bill-pvc-label">
+                  <span>${escapeHtml(r.label || 'PVC')}</span>
+                  <input type="text" class="form-control form-control-sm bill-pvc-inch" data-row-pvc-inch="${idx}" placeholder="__" aria-label="${escapeHtml(r.label)} inch size">
+                  <span>inch</span>
+                </span>
+              </td>
+              <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-qty="${idx}" min="0" step="any" value="${Number(r.defaultQty || 0)}" aria-label="${escapeHtml(r.label)} quantity"></td>
+              <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-rate="${idx}" min="0" step="any" placeholder="0" aria-label="${escapeHtml(r.label)} rate"></td>
+              <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-amount="${idx}" min="0" step="any" value="0" aria-label="${escapeHtml(r.label)} amount"></td>
+            </tr>`;
+          }
+          return `<tr data-bill-row="${idx}" data-row-kind="${escapeHtml(r.kind || 'slab')}">
+            <td><strong>${escapeHtml(r.label)}</strong></td>
+            <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-qty="${idx}" min="0" step="any" value="${r.defaultQty ? Number(r.defaultQty) : ''}" placeholder="0" aria-label="${escapeHtml(r.label)} quantity"></td>
+            <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-rate="${idx}" min="0" step="any" placeholder="0" aria-label="${escapeHtml(r.label)} rate"></td>
+            <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-amount="${idx}" min="0" step="any" value="0" aria-label="${escapeHtml(r.label)} amount"></td>
+          </tr>`;
+        })
+        .join('');
     }
 
+    renderBillRowsHook = () => {
+      renderSlabs();
+      recalculateBill(false);
+    };
+
     function recalculateBill(skipGrandUpdate = false) {
+      const tpl = getBillTemplate();
+      const rows = tpl.rows || [];
       let totalFeet = 0;
       let productSum = 0;
-      SLABS.forEach((_, idx) => {
-        const feetVal = Number($(`[data-slab-feet="${idx}"]`)?.value || 0);
-        const rateVal = Number($(`[data-slab-rate="${idx}"]`)?.value || 0);
-        const amtVal = Number($(`[data-slab-amount="${idx}"]`)?.value || 0);
-        if (rateVal > 0 || amtVal > 0) {
-          totalFeet += Math.max(0, feetVal);
+
+      rows.forEach((r, idx) => {
+        const qtyVal = Number($(`[data-row-qty="${idx}"]`)?.value || 0);
+        const rateVal = Number($(`[data-row-rate="${idx}"]`)?.value || 0);
+        const amtVal = Number($(`[data-row-amount="${idx}"]`)?.value || 0);
+        if (r.kind === 'slab' && (rateVal > 0 || amtVal > 0)) {
+          totalFeet += Math.max(0, qtyVal);
         }
         productSum += Math.max(0, amtVal);
       });
-      for (let idx = 0; idx < PVC_COUNT; idx += 1) {
-        const amtVal = Number($(`[data-pvc-amount="${idx}"]`)?.value || 0);
-        productSum += Math.max(0, amtVal);
-      }
-      productSum += Math.max(0, Number($('[data-extra-amount]')?.value || 0));
 
-      const transport = Math.max(0, Number(transportInput.value || 0));
-      const padi = Math.max(0, Number(padiInput.value || 0));
+      const transport = tpl.showTransport ? Math.max(0, Number(transportInput.value || 0)) : 0;
+      const padi = tpl.showPadi ? Math.max(0, Number(padiInput.value || 0)) : 0;
       let customSum = 0;
       $$('[data-custom-extra]').forEach((inp) => {
         customSum += Math.max(0, Number(inp.value || 0));
@@ -6886,38 +7064,18 @@
 
     tbody.addEventListener('input', (e) => {
       const target = e.target;
-      const fIdx = target.getAttribute('data-slab-feet');
-      const rIdx = target.getAttribute('data-slab-rate');
-      const aIdx = target.getAttribute('data-slab-amount');
-      const pfIdx = target.getAttribute('data-pvc-feet');
-      const prIdx = target.getAttribute('data-pvc-rate');
-      const paIdx = target.getAttribute('data-pvc-amount');
+      const qIdx = target.getAttribute('data-row-qty');
+      const rIdx = target.getAttribute('data-row-rate');
+      const aIdx = target.getAttribute('data-row-amount');
 
-      if (fIdx !== null || rIdx !== null) {
-        const idx = fIdx !== null ? fIdx : rIdx;
-        const feet = Math.max(0, Number($(`[data-slab-feet="${idx}"]`)?.value || 0));
-        const rate = Math.max(0, Number($(`[data-slab-rate="${idx}"]`)?.value || 0));
-        const amtEl = $(`[data-slab-amount="${idx}"]`);
-        if (amtEl) amtEl.value = String(Math.round(feet * rate * 100) / 100);
+      if (qIdx !== null || rIdx !== null) {
+        const idx = qIdx !== null ? qIdx : rIdx;
+        const qty = Math.max(0, Number($(`[data-row-qty="${idx}"]`)?.value || 0));
+        const rate = Math.max(0, Number($(`[data-row-rate="${idx}"]`)?.value || 0));
+        const amtEl = $(`[data-row-amount="${idx}"]`);
+        if (amtEl) amtEl.value = String(Math.round(qty * rate * 100) / 100);
         recalculateBill(false);
       } else if (aIdx !== null) {
-        recalculateBill(false);
-      } else if (pfIdx !== null || prIdx !== null) {
-        const idx = pfIdx !== null ? pfIdx : prIdx;
-        const feet = Math.max(0, Number($(`[data-pvc-feet="${idx}"]`)?.value || 0));
-        const rate = Math.max(0, Number($(`[data-pvc-rate="${idx}"]`)?.value || 0));
-        const amtEl = $(`[data-pvc-amount="${idx}"]`);
-        if (amtEl) amtEl.value = String(Math.round(feet * rate * 100) / 100);
-        recalculateBill(false);
-      } else if (paIdx !== null) {
-        recalculateBill(false);
-      } else if (target.hasAttribute('data-extra-hours') || target.hasAttribute('data-extra-rate')) {
-        const hrs = Math.max(0, Number($('[data-extra-hours]')?.value || 0));
-        const rate = Math.max(0, Number($('[data-extra-rate]')?.value || 0));
-        const amtEl = $('[data-extra-amount]');
-        if (amtEl) amtEl.value = String(Math.round(hrs * rate * 100) / 100);
-        recalculateBill(false);
-      } else if (target.hasAttribute('data-extra-amount')) {
         recalculateBill(false);
       }
     });
@@ -6964,42 +7122,31 @@
 
       let totalFeet = 0;
       let productSum = 0;
-      SLABS.forEach((s, idx) => {
-        const feet = Number($(`[data-slab-feet="${idx}"]`)?.value || 0);
-        const rate = Number($(`[data-slab-rate="${idx}"]`)?.value || 0);
-        const amt = Number($(`[data-slab-amount="${idx}"]`)?.value || 0);
+      (tpl.rows || []).forEach((r, idx) => {
+        const qty = Number($(`[data-row-qty="${idx}"]`)?.value || 0);
+        const rate = Number($(`[data-row-rate="${idx}"]`)?.value || 0);
+        const amt = Number($(`[data-row-amount="${idx}"]`)?.value || 0);
         if (rate === 0 && amt === 0) return;
-        totalFeet += feet;
+        if (r.kind === 'slab') totalFeet += qty;
         productSum += amt;
-        lines.push(`${s.label}: ${feet} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
+        if (r.kind === 'pvc') {
+          const inch = ($(`[data-row-pvc-inch="${idx}"]`)?.value || '').trim();
+          const pvcLabel = inch ? `${r.label || 'PVC'} ${inch} inch` : (r.label || 'PVC');
+          lines.push(`${pvcLabel}: ${qty} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
+        } else {
+          lines.push(`${r.label}: ${qty} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
+        }
       });
-      for (let idx = 0; idx < PVC_COUNT; idx += 1) {
-        const inch = ($(`[data-pvc-inch="${idx}"]`)?.value || '').trim();
-        const feet = Number($(`[data-pvc-feet="${idx}"]`)?.value || 0);
-        const rate = Number($(`[data-pvc-rate="${idx}"]`)?.value || 0);
-        const amt = Number($(`[data-pvc-amount="${idx}"]`)?.value || 0);
-        if (rate === 0 && amt === 0) continue;
-        productSum += amt;
-        const pvcLabel = inch ? `PVC ${inch} inch` : 'PVC';
-        lines.push(`${pvcLabel}: ${feet} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
-      }
-      const exHrs = Number($('[data-extra-hours]')?.value || 0);
-      const exRate = Number($('[data-extra-rate]')?.value || 0);
-      const exAmt = Number($('[data-extra-amount]')?.value || 0);
-      if (exRate > 0 || exAmt > 0) {
-        productSum += exAmt;
-        lines.push(`Extra Hour: ${exHrs} x ${exRate} = Rs. ${exAmt.toLocaleString('en-IN')}`);
-      }
 
-      const transport = Number(transportInput.value || 0);
-      const padi = Number(padiInput.value || 0);
+      const transport = tpl.showTransport ? Number(transportInput.value || 0) : 0;
+      const padi = tpl.showPadi ? Number(padiInput.value || 0) : 0;
       const grand = Number(grandInput.value || 0);
 
       lines.push('-------------------------');
       lines.push(`Total Feet: ${totalFeet} ft`);
       lines.push(`${tpl.depthLabel}: Rs. ${productSum.toLocaleString('en-IN')}`);
-      if (transport > 0) lines.push(`${tpl.transportLabel}: Rs. ${transport.toLocaleString('en-IN')}`);
-      if (padi > 0) lines.push(`${tpl.padiLabel}: Rs. ${padi.toLocaleString('en-IN')}`);
+      if (tpl.showTransport && transport > 0) lines.push(`${tpl.transportLabel}: Rs. ${transport.toLocaleString('en-IN')}`);
+      if (tpl.showPadi && padi > 0) lines.push(`${tpl.padiLabel}: Rs. ${padi.toLocaleString('en-IN')}`);
       tpl.customFields.forEach((f) => {
         const val = Number($(`[data-custom-extra="${f.id}"]`)?.value || 0);
         if (val > 0) lines.push(`${f.label}: Rs. ${val.toLocaleString('en-IN')}`);
@@ -7030,7 +7177,7 @@
       if (navigator.share) {
         try {
           await navigator.share({
-            title: `DSB Borewells ${kind}`,
+            title: `${tpl.companyName} ${kind}`,
             text
           });
         } catch (err) {
@@ -7106,47 +7253,27 @@
         doc.setFont('helvetica', 'normal');
         let productSum = 0;
         let totalFeet = 0;
-        SLABS.forEach((s, idx) => {
-          const feet = Number($(`[data-slab-feet="${idx}"]`)?.value || 0);
-          const rate = Number($(`[data-slab-rate="${idx}"]`)?.value || 0);
-          const amt = Number($(`[data-slab-amount="${idx}"]`)?.value || 0);
+        (tpl.rows || []).forEach((r, idx) => {
+          const qty = Number($(`[data-row-qty="${idx}"]`)?.value || 0);
+          const rate = Number($(`[data-row-rate="${idx}"]`)?.value || 0);
+          const amt = Number($(`[data-row-amount="${idx}"]`)?.value || 0);
           if (rate === 0 && amt === 0) return;
-          totalFeet += feet;
+          if (r.kind === 'slab') totalFeet += qty;
           productSum += amt;
-          doc.text(s.label, 48, y);
-          doc.text(String(feet), 260, y, { align: 'right' });
+          let labelText = r.label || '';
+          if (r.kind === 'pvc') {
+            const inch = ($(`[data-row-pvc-inch="${idx}"]`)?.value || '').trim();
+            labelText = inch ? `${r.label || 'PVC'} ${inch} inch` : (r.label || 'PVC');
+          }
+          doc.text(labelText, 48, y);
+          doc.text(String(qty), 260, y, { align: 'right' });
           doc.text(String(rate), 390, y, { align: 'right' });
           doc.text(amt.toLocaleString('en-IN'), 545, y, { align: 'right' });
           y += 18;
         });
-        for (let idx = 0; idx < PVC_COUNT; idx += 1) {
-          const inch = ($(`[data-pvc-inch="${idx}"]`)?.value || '').trim();
-          const feet = Number($(`[data-pvc-feet="${idx}"]`)?.value || 0);
-          const rate = Number($(`[data-pvc-rate="${idx}"]`)?.value || 0);
-          const amt = Number($(`[data-pvc-amount="${idx}"]`)?.value || 0);
-          if (rate === 0 && amt === 0) continue;
-          productSum += amt;
-          const pvcLabel = inch ? `PVC ${inch} inch` : 'PVC';
-          doc.text(pvcLabel, 48, y);
-          doc.text(String(feet), 260, y, { align: 'right' });
-          doc.text(String(rate), 390, y, { align: 'right' });
-          doc.text(amt.toLocaleString('en-IN'), 545, y, { align: 'right' });
-          y += 18;
-        }
-        const exHrs = Number($('[data-extra-hours]')?.value || 0);
-        const exRate = Number($('[data-extra-rate]')?.value || 0);
-        const exAmt = Number($('[data-extra-amount]')?.value || 0);
-        if (exRate > 0 || exAmt > 0) {
-          productSum += exAmt;
-          doc.text('Extra Hour', 48, y);
-          doc.text(String(exHrs), 260, y, { align: 'right' });
-          doc.text(String(exRate), 390, y, { align: 'right' });
-          doc.text(exAmt.toLocaleString('en-IN'), 545, y, { align: 'right' });
-          y += 18;
-        }
 
-        const transport = Number(transportInput.value || 0);
-        const padi = Number(padiInput.value || 0);
+        const transport = tpl.showTransport ? Number(transportInput.value || 0) : 0;
+        const padi = tpl.showPadi ? Number(padiInput.value || 0) : 0;
         const grand = Number(grandInput.value || 0);
 
         y += 8;

@@ -21,6 +21,7 @@ const DEFAULT_USER_PERMISSIONS = {
   addDocuments: true,
   addDrivers: false,
   viewQuotation: true,
+  editTemplate: false,
   changePassword: false
 };
 
@@ -31,6 +32,7 @@ const DEFAULT_SUBADMIN_PERMISSIONS = {
   addDocuments: true,
   addDrivers: true,
   viewQuotation: true,
+  editTemplate: false,
   changePassword: false
 };
 
@@ -43,6 +45,7 @@ function normalizePermissions(raw, role) {
       addDocuments: true,
       addDrivers: true,
       viewQuotation: true,
+      editTemplate: true,
       changePassword: true
     };
   }
@@ -55,6 +58,7 @@ function normalizePermissions(raw, role) {
     addDocuments: typeof src.addDocuments === 'boolean' ? src.addDocuments : base.addDocuments,
     addDrivers: typeof src.addDrivers === 'boolean' ? src.addDrivers : base.addDrivers,
     viewQuotation: typeof src.viewQuotation === 'boolean' ? src.viewQuotation : base.viewQuotation,
+    editTemplate: typeof src.editTemplate === 'boolean' ? src.editTemplate : base.editTemplate,
     changePassword: typeof src.changePassword === 'boolean' ? src.changePassword : base.changePassword
   };
 }
@@ -162,6 +166,7 @@ function migrateFleetData(rawData) {
     data: {
       companyName: data.companyName || 'DSB BOREWELLS',
       billTemplate: data.billTemplate || null,
+      billTemplates: data.billTemplates && typeof data.billTemplates === 'object' ? data.billTemplates : {},
       companies: [...companyMap.values()],
       trucks,
       drivers
@@ -378,9 +383,15 @@ export default async function handler(req, res) {
           visibleDrivers = visibleDrivers.map((d) => ({ ...d, attachment: null }));
         }
 
+        const myTemplate =
+          (migrated.billTemplates && migrated.billTemplates[userCompanyId]) ||
+          (userCompanyId === DEFAULT_COMPANY_ID ? migrated.billTemplate : null) ||
+          null;
+
         scopedData = {
           companyName: myCompany.name,
-          billTemplate: migrated.billTemplate,
+          billTemplate: myTemplate,
+          billTemplates: myTemplate ? { [userCompanyId]: myTemplate } : {},
           companies: [myCompany],
           trucks: visibleTrucks,
           drivers: visibleDrivers
@@ -478,6 +489,38 @@ export default async function handler(req, res) {
           revokedBefore: authConfig.revokedBefore
         });
         return res.status(200).json({ ok: true });
+      }
+
+      if (action === 'saveCompanyBillTemplate') {
+        if (!isMainAdmin && !userPermissions.editTemplate) {
+          return res.status(403).json({ error: 'Edit Template access is disabled for your account.' });
+        }
+        const targetCompanyId = isMainAdmin ? (body.companyId || DEFAULT_COMPANY_ID) : userCompanyId;
+        const tpl = body.template && typeof body.template === 'object' ? body.template : null;
+        if (!tpl) {
+          return res.status(400).json({ error: 'Invalid bill template payload' });
+        }
+        const stored = await readJsonBlob(BLOB_PATH);
+        const { data: migrated } = migrateFleetData(stored ? stored.data : {});
+        const nextTemplates = {
+          ...(migrated.billTemplates || {}),
+          [targetCompanyId]: tpl
+        };
+        const nextData = {
+          ...migrated,
+          billTemplates: nextTemplates,
+          ...(targetCompanyId === DEFAULT_COMPANY_ID ? { billTemplate: tpl } : {})
+        };
+        await writeJsonBlob(BLOB_PATH, {
+          updatedAt: Date.now(),
+          updatedBy: auth.userId,
+          data: nextData
+        });
+        return res.status(200).json({
+          ok: true,
+          billTemplates: isMainAdmin ? nextTemplates : { [targetCompanyId]: tpl },
+          billTemplate: tpl
+        });
       }
 
       if (!isAdminOrSub) {

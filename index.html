@@ -243,7 +243,9 @@
           <span>Back</span>
         </button>
         <div class="quotation-toolbar-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="quotation-edit-template-btn" data-admin-only>
+          <select id="bill-company-select" class="form-control form-control-sm select-auto"
+            aria-label="Select Company for Bill" data-main-admin-only hidden></select>
+          <button type="button" class="btn btn-secondary btn-sm" id="quotation-edit-template-btn" hidden>
             <i data-lucide="sliders-horizontal"></i>
             <span>Edit Bill Template</span>
           </button>
@@ -319,12 +321,12 @@
 
         <div class="bill-summary-grid">
           <div class="bill-extras">
-            <div class="bill-extra-row">
+            <div class="bill-extra-row" id="bill-transport-row">
               <label for="bill-transport-input" id="bill-label-transport">Transport (Rs.)</label>
               <input type="number" id="bill-transport-input" class="form-control form-control-sm bill-num-input" min="0"
                 step="any" placeholder="0">
             </div>
-            <div class="bill-extra-row">
+            <div class="bill-extra-row" id="bill-padi-row">
               <label for="bill-padi-input" id="bill-label-padi">Padi (Rs.)</label>
               <input type="number" id="bill-padi-input" class="form-control form-control-sm bill-num-input" min="0"
                 step="any" placeholder="0">
@@ -1015,6 +1017,7 @@
                   <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="addDocuments" checked> <span>Add Documents</span></label>
                   <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="addDrivers"> <span>Add Drivers</span></label>
                   <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="viewQuotation" checked> <span>Quotation &amp; Bill</span></label>
+                  <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="editTemplate"> <span>Edit Template Access</span></label>
                   <label class="perm-toggle-chip"><input type="checkbox" name="perm" value="changePassword"> <span>Change Password</span></label>
                 </div>
               </div>
@@ -1055,6 +1058,10 @@
             </div>
             <form id="admin-bill-template-form" class="agent-result-form" style="padding-top:16px;">
               <div class="form-grid-2">
+                <div class="form-group form-span-2" id="tpl-company-select-group" data-main-admin-only>
+                  <label for="tpl-company-select">Template Company</label>
+                  <select id="tpl-company-select" class="form-control"></select>
+                </div>
                 <div class="form-group">
                   <label for="tpl-company-name">Bill Company Name</label>
                   <input type="text" id="tpl-company-name" class="form-control" required>
@@ -1069,15 +1076,31 @@
                 </div>
                 <div class="form-group">
                   <label for="tpl-transport-label">Transport Label</label>
-                  <input type="text" id="tpl-transport-label" class="form-control" required>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <input type="text" id="tpl-transport-label" class="form-control" required>
+                    <label class="perm-toggle-chip" style="white-space:nowrap;"><input type="checkbox" id="tpl-show-transport" checked> <span>Show</span></label>
+                  </div>
                 </div>
                 <div class="form-group">
                   <label for="tpl-padi-label">Padi Label</label>
-                  <input type="text" id="tpl-padi-label" class="form-control" required>
+                  <div style="display:flex;gap:8px;align-items:center;">
+                    <input type="text" id="tpl-padi-label" class="form-control" required>
+                    <label class="perm-toggle-chip" style="white-space:nowrap;"><input type="checkbox" id="tpl-show-padi" checked> <span>Show</span></label>
+                  </div>
                 </div>
                 <div class="form-group">
                   <label for="tpl-grand-label">Grand Total Label</label>
                   <input type="text" id="tpl-grand-label" class="form-control" required>
+                </div>
+                <div class="form-group form-span-2">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                    <label style="margin:0;">Bill Table Rows (Depth Slabs, PVC, Extra Hour — Edit or Remove Any Row)</label>
+                    <button type="button" class="btn btn-secondary btn-sm" id="tpl-add-row-btn">
+                      <i data-lucide="plus"></i>
+                      <span>Add Bill Row</span>
+                    </button>
+                  </div>
+                  <div id="tpl-rows-editor-list" class="tpl-rows-editor-list"></div>
                 </div>
                 <div class="form-group form-span-2">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
