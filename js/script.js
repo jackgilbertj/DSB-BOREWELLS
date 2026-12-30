@@ -4914,8 +4914,8 @@
       }
 
       // 5. Fallback
-      const fallback = 'Sorry, indha query-ku matching truck kidaikkala. Plate number (e.g. <code>7764</code>, <code>KA-01-NE-1688</code>), insurer (<code>United India</code>, <code>Shriram</code>), or <code>expired</code> / <code>summary</code> nu kezhunga!';
-      appendMessage('agent', fallback, 'Sorry, no matching vehicle found. Try a plate number, insurer, or say summary.');
+      const fallback = 'Sorry, indha query-ku matching details kidaikkala. Plate number (e.g. <code>7764</code>, <code>KA-01-NE-1688</code>), insurer (<code>United India</code>, <code>Shriram</code>), or <code>expired</code> / <code>summary</code> nu kezhunga!<br><br><strong>Please contact Admin for more details or queries.</strong>';
+      appendMessage('agent', fallback, 'Sorry, no matching details found. Please contact Admin for more details or queries.');
     }
 
     function openHelpBot() {
