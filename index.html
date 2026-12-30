@@ -506,6 +506,10 @@
         </div>
 
         <div class="topbar-right">
+          <select id="admin-company-filter" class="form-control form-control-sm select-auto"
+            aria-label="Filter by Company" title="Filter by Company" data-admin-only hidden>
+            <option value="all">All Companies</option>
+          </select>
           <button type="button" id="switch-portal-btn" class="btn btn-secondary btn-sm"
             title="Switch between Quotation/Bill and Documents">
             <i data-lucide="layout-grid"></i>
@@ -901,6 +905,35 @@
             </article>
           </div>
 
+          <!-- Card 2b: Companies Management (Super Admin Only) -->
+          <article class="card" id="admin-companies-card" data-main-admin-only>
+            <div class="card-header">
+              <div class="card-title-row">
+                <span class="section-icon-badge" aria-hidden="true">
+                  <i data-lucide="building-2"></i>
+                </span>
+                <div>
+                  <h2 class="card-title">Companies</h2>
+                  <p class="card-subtitle">Manage separate companies (e.g. DSB Borewells, KST). Each company has isolated
+                    vehicles and users.</p>
+                </div>
+              </div>
+              <span class="count-pill" id="admin-companies-count">1 Company</span>
+            </div>
+            <form id="admin-add-company-form"
+              style="display:flex;flex-wrap:wrap;gap:8px;padding:0 24px 16px;align-items:center;">
+              <input type="text" id="admin-new-company-name" class="form-control form-control-sm"
+                placeholder="New Company Name (e.g. KST)" required style="flex:1;min-width:180px;">
+              <input type="text" id="admin-new-company-code" class="form-control form-control-sm uppercase-input"
+                placeholder="Code (e.g. KST)" maxlength="8" style="width:120px;">
+              <button type="submit" class="btn btn-primary btn-sm">
+                <i data-lucide="plus"></i>
+                <span>Add Company</span>
+              </button>
+            </form>
+            <div id="admin-companies-container"></div>
+          </article>
+
           <!-- Card 3: Login Creds (Total Users, IDs, Passwords & Change Password) -->
           <article class="card">
             <div class="card-header">
@@ -922,8 +955,12 @@
                 placeholder="New User ID (e.g. driver1)" required style="flex:1;min-width:140px;">
               <input type="text" id="admin-new-userpass" class="form-control form-control-sm"
                 placeholder="Password (min 3 chars)" required style="flex:1;min-width:140px;">
+              <select id="admin-new-usercompany" class="form-control form-control-sm select-auto"
+                aria-label="Assign Company" data-main-admin-only>
+                <option value="comp_dsb">DSB Borewells</option>
+              </select>
               <select id="admin-new-userrole" class="form-control form-control-sm select-auto">
-                <option value="user">User (View Only)</option>
+                <option value="user">User (Allocated Vehicles Only)</option>
                 <option value="subadmin">Sub-Admin</option>
               </select>
               <button type="submit" class="btn btn-primary btn-sm">
@@ -1450,6 +1487,12 @@
                   <option value="Bike">Bike</option>
                 </select>
               </div>
+              <div class="form-group" id="truck-company-group" data-admin-only>
+                <label for="truck-company">Company</label>
+                <select id="truck-company" class="form-control">
+                  <option value="comp_dsb">DSB Borewells</option>
+                </select>
+              </div>
               <div class="form-group form-span-2">
                 <label for="truck-notes">Notes (Optional)</label>
                 <textarea id="truck-notes" class="form-control" rows="3"
@@ -1739,6 +1782,51 @@
           <button type="button" class="btn btn-secondary" data-close-modal="move-category-modal">Cancel</button>
         </div>
       </footer>
+    </div>
+  </div>
+
+  <!-- Allocate Vehicles to User Modal (Super Admin Only) -->
+  <div id="allocate-vehicles-modal" class="modal-overlay" role="dialog" aria-modal="true"
+    aria-labelledby="allocate-modal-title" hidden>
+    <div class="modal modal-md">
+      <header class="modal-header">
+        <div>
+          <h2 id="allocate-modal-title" class="modal-title">Allocate Vehicles</h2>
+          <p class="modal-subtitle" id="allocate-modal-subtitle">Assign company and specific vehicles for this user.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="allocate-vehicles-modal" aria-label="Close modal">
+          <i data-lucide="x"></i>
+        </button>
+      </header>
+      <form id="allocate-vehicles-form">
+        <div class="modal-body">
+          <input type="hidden" id="allocate-target-userid">
+          <div class="form-group">
+            <label for="allocate-user-company">Company</label>
+            <select id="allocate-user-company" class="form-control"></select>
+          </div>
+          <div class="form-group" style="margin-top:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <label style="margin:0;">Allocated Vehicles (<span id="allocate-selected-count">0</span>)</label>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-secondary btn-sm" id="allocate-select-all-btn">Select All</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="allocate-clear-all-btn">Clear</button>
+              </div>
+            </div>
+            <div id="allocate-vehicles-list" class="allocate-vehicles-list"></div>
+          </div>
+        </div>
+        <footer class="modal-footer">
+          <div class="modal-footer-left"></div>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close-modal="allocate-vehicles-modal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="allocate-save-btn">
+              <i data-lucide="check"></i>
+              <span>Save Allocation</span>
+            </button>
+          </div>
+        </footer>
+      </form>
     </div>
   </div>
 

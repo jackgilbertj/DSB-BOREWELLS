@@ -5,31 +5,113 @@ const LOGIN_LOGS_PATH = 'dsb-login-logs.json';
 const AUTH_CONFIG_PATH = 'dsb-auth-config.json';
 const PENDING_REQUESTS_PATH = 'dsb-pending-requests.json';
 
+const DEFAULT_COMPANY_ID = 'comp_dsb';
+const DEFAULT_COMPANY = { id: DEFAULT_COMPANY_ID, name: 'DSB Borewells', code: 'DSB' };
+
 const DEFAULT_USERS = {
-  jack: { password: process.env.DSB_ADMIN_PASSWORD || 'Dsb@123', role: 'admin' },
-  user: { password: process.env.DSB_USER_PASSWORD || 'dsb123@', role: 'user' },
-  dsb: { password: process.env.DSB_VIEWER_PASSWORD || 'dsb123@', role: 'user' }
+  jack: { password: process.env.DSB_ADMIN_PASSWORD || 'Dsb@123', role: 'admin', companyId: null, allocatedVehicleIds: [] },
+  user: { password: process.env.DSB_USER_PASSWORD || 'dsb123@', role: 'user', companyId: DEFAULT_COMPANY_ID, allocatedVehicleIds: [] },
+  dsb: { password: process.env.DSB_VIEWER_PASSWORD || 'dsb123@', role: 'user', companyId: DEFAULT_COMPANY_ID, allocatedVehicleIds: [] }
 };
+
+function normalizeUserRecord(v) {
+  const role = v.role === 'admin' ? 'admin' : v.role === 'subadmin' ? 'subadmin' : 'user';
+  const isSuper = role === 'admin';
+  const companyId = isSuper ? null : (v.companyId || DEFAULT_COMPANY_ID);
+  const allocatedVehicleIds = isSuper
+    ? []
+    : Array.isArray(v.allocatedVehicleIds)
+      ? [...new Set(v.allocatedVehicleIds.filter((id) => typeof id === 'string' && id.trim()))]
+      : [];
+  return {
+    password: v.password,
+    role,
+    companyId,
+    allocatedVehicleIds
+  };
+}
 
 async function getAuthConfig() {
   const stored = await readJsonBlob(AUTH_CONFIG_PATH);
   const deleted = new Set((stored && Array.isArray(stored.deletedUsers) && stored.deletedUsers) || []);
   const users = {};
   Object.entries(DEFAULT_USERS).forEach(([k, v]) => {
-    if (!deleted.has(k)) users[k] = { ...v };
+    if (!deleted.has(k)) users[k] = normalizeUserRecord(v);
   });
   if (stored && stored.users) {
     Object.entries(stored.users).forEach(([k, v]) => {
       if (!deleted.has(k) && v && v.password) {
-        users[k] = {
-          password: v.password,
-          role: v.role === 'admin' ? 'admin' : v.role === 'subadmin' ? 'subadmin' : 'user'
-        };
+        users[k] = normalizeUserRecord(v);
       }
     });
   }
   const revokedBefore = (stored && stored.revokedBefore) || {};
   return { users, revokedBefore, deletedUsers: [...deleted] };
+}
+
+function migrateFleetData(rawData) {
+  const data = rawData && typeof rawData === 'object' ? { ...rawData } : {};
+  let changed = false;
+
+  const rawCompanies = Array.isArray(data.companies) ? data.companies : [];
+  const companyMap = new Map();
+  companyMap.set(DEFAULT_COMPANY_ID, { ...DEFAULT_COMPANY });
+  if (!Array.isArray(data.companies)) changed = true;
+
+  rawCompanies.forEach((c) => {
+    if (c && c.id && c.name) {
+      const id = String(c.id).trim();
+      if (!companyMap.has(id)) {
+        companyMap.set(id, {
+          id,
+          name: String(c.name).trim(),
+          code: String(c.code || c.name.slice(0, 4)).trim().toUpperCase(),
+          createdAt: c.createdAt || Date.now()
+        });
+      }
+    }
+  });
+
+  const rawTrucks = Array.isArray(data.trucks) ? data.trucks : [];
+  const seenTruckIds = new Set();
+  const trucks = [];
+  rawTrucks.forEach((t) => {
+    if (!t || !t.id) return;
+    if (seenTruckIds.has(t.id)) {
+      changed = true;
+      return;
+    }
+    seenTruckIds.add(t.id);
+    const cid = t.companyId && companyMap.has(t.companyId) ? t.companyId : DEFAULT_COMPANY_ID;
+    if (t.companyId !== cid) changed = true;
+    trucks.push({ ...t, companyId: cid });
+  });
+
+  const rawDrivers = Array.isArray(data.drivers) ? data.drivers : [];
+  const seenDriverIds = new Set();
+  const drivers = [];
+  rawDrivers.forEach((d) => {
+    if (!d || !d.id) return;
+    if (seenDriverIds.has(d.id)) {
+      changed = true;
+      return;
+    }
+    seenDriverIds.add(d.id);
+    const cid = d.companyId && companyMap.has(d.companyId) ? d.companyId : DEFAULT_COMPANY_ID;
+    if (d.companyId !== cid) changed = true;
+    drivers.push({ ...d, companyId: cid });
+  });
+
+  return {
+    changed,
+    data: {
+      companyName: data.companyName || 'DSB BOREWELLS',
+      billTemplate: data.billTemplate || null,
+      companies: [...companyMap.values()],
+      trucks,
+      drivers
+    }
+  };
 }
 
 function parseBasicAuth(req, usersMap) {
@@ -124,13 +206,21 @@ export default async function handler(req, res) {
     }
   }
 
-  function formatAccountsFor(role) {
-    return Object.entries(authConfig.users).map(([id, info]) => ({
-      userId: id,
-      role: info.role,
-      password: role === 'admin' ? info.password : '••••••••'
-    }));
+  function formatAccountsFor(role, scopeCompanyId = null) {
+    return Object.entries(authConfig.users)
+      .filter(([, info]) => role === 'admin' || info.companyId === scopeCompanyId)
+      .map(([id, info]) => ({
+        userId: id,
+        role: info.role,
+        companyId: info.companyId || null,
+        allocatedVehicleIds: info.allocatedVehicleIds || [],
+        password: role === 'admin' ? info.password : '••••••••'
+      }));
   }
+
+  const currentAccount = authConfig.users[auth.userId];
+  const userCompanyId = currentAccount ? currentAccount.companyId : DEFAULT_COMPANY_ID;
+  const userAllocatedIds = new Set((currentAccount && currentAccount.allocatedVehicleIds) || []);
 
   if (req.method === 'GET') {
     try {
@@ -143,37 +233,103 @@ export default async function handler(req, res) {
 
       const allRequests = (await readJsonBlob(PENDING_REQUESTS_PATH)) || [];
       const userRequests = Array.isArray(allRequests)
-        ? allRequests.filter((r) => r.submittedBy === auth.userId).map((r) => ({ ...r, attachment: r.attachment ? { name: r.attachment.name, size: r.attachment.size } : null }))
+        ? allRequests
+            .filter((r) => r.submittedBy === auth.userId)
+            .map((r) => ({ ...r, attachment: r.attachment ? { name: r.attachment.name, size: r.attachment.size } : null }))
         : [];
-
-      const adminExtras = isAdminOrSub
-        ? {
-            loginLogs: loginLogs || [],
-            pendingRequests: Array.isArray(allRequests) ? allRequests : [],
-            accounts: formatAccountsFor(auth.role)
-          }
-        : {
-            myRequests: userRequests
-          };
 
       const stored = await readJsonBlob(BLOB_PATH);
       if (!stored) {
+        const emptyExtras = isMainAdmin
+          ? {
+              loginLogs: loginLogs || [],
+              pendingRequests: Array.isArray(allRequests) ? allRequests : [],
+              accounts: formatAccountsFor(auth.role)
+            }
+          : isAdminOrSub
+            ? {
+                loginLogs: (loginLogs || []).filter((l) => authConfig.users[l.userId]?.companyId === userCompanyId),
+                pendingRequests: (Array.isArray(allRequests) ? allRequests : []).filter((r) => (r.companyId || DEFAULT_COMPANY_ID) === userCompanyId),
+                accounts: formatAccountsFor(auth.role, userCompanyId)
+              }
+            : { myRequests: userRequests };
+
         return res.status(200).json({
           role: auth.role,
           userId: auth.userId,
+          companyId: userCompanyId,
+          allocatedVehicleIds: [...userAllocatedIds],
           loginAt: Date.now(),
           empty: true,
-          ...adminExtras
+          ...emptyExtras
         });
       }
+
+      const { changed, data: migrated } = migrateFleetData(stored.data);
+      if (changed) {
+        await writeJsonBlob(BLOB_PATH, {
+          updatedAt: stored.updatedAt || Date.now(),
+          updatedBy: stored.updatedBy || 'system-migration',
+          data: migrated
+        });
+      }
+
+      let scopedData = migrated;
+      let scopedExtras = {};
+
+      if (isMainAdmin) {
+        scopedExtras = {
+          loginLogs: loginLogs || [],
+          pendingRequests: Array.isArray(allRequests) ? allRequests : [],
+          accounts: formatAccountsFor(auth.role)
+        };
+      } else {
+        const myCompany = migrated.companies.find((c) => c.id === userCompanyId) || DEFAULT_COMPANY;
+        const companyTrucks = migrated.trucks.filter((t) => t.companyId === userCompanyId);
+        const visibleTrucks =
+          auth.role === 'subadmin'
+            ? companyTrucks
+            : companyTrucks.filter((t) => userAllocatedIds.has(t.id));
+
+        const visibleDrivers =
+          auth.role === 'subadmin'
+            ? migrated.drivers.filter((d) => d.companyId === userCompanyId)
+            : migrated.drivers.filter(
+                (d) =>
+                  d.companyId === userCompanyId &&
+                  (!d.assignedTruckId || userAllocatedIds.has(d.assignedTruckId)) &&
+                  userAllocatedIds.size > 0
+              );
+
+        scopedData = {
+          companyName: myCompany.name,
+          billTemplate: migrated.billTemplate,
+          companies: [myCompany],
+          trucks: visibleTrucks,
+          drivers: visibleDrivers
+        };
+
+        if (isAdminOrSub) {
+          scopedExtras = {
+            loginLogs: (loginLogs || []).filter((l) => authConfig.users[l.userId]?.companyId === userCompanyId),
+            pendingRequests: (Array.isArray(allRequests) ? allRequests : []).filter((r) => (r.companyId || DEFAULT_COMPANY_ID) === userCompanyId),
+            accounts: formatAccountsFor(auth.role, userCompanyId)
+          };
+        } else {
+          scopedExtras = { myRequests: userRequests };
+        }
+      }
+
       return res.status(200).json({
         role: auth.role,
         userId: auth.userId,
+        companyId: userCompanyId,
+        allocatedVehicleIds: [...userAllocatedIds],
         loginAt: Date.now(),
         empty: false,
         updatedAt: stored.updatedAt || 0,
-        data: stored.data,
-        ...adminExtras
+        data: scopedData,
+        ...scopedExtras
       });
     } catch (err) {
       console.error('GET /api/fleet error:', err);
@@ -191,11 +347,15 @@ export default async function handler(req, res) {
         if (!reqData || !reqData.docType) {
           return res.status(400).json({ error: 'Invalid document submission' });
         }
+        if (auth.role === 'user' && reqData.targetVehicleId && !userAllocatedIds.has(reqData.targetVehicleId)) {
+          return res.status(403).json({ error: 'You can only submit documents for your allocated vehicles' });
+        }
         const existing = (await readJsonBlob(PENDING_REQUESTS_PATH)) || [];
         const list = Array.isArray(existing) ? existing : [];
         const item = {
           id: `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
           status: 'pending',
+          companyId: userCompanyId || DEFAULT_COMPANY_ID,
           submittedBy: auth.userId,
           submittedAt: Date.now(),
           docType: reqData.docType,
@@ -255,6 +415,12 @@ export default async function handler(req, res) {
         const newUserId = (body.newUserId || '').trim();
         const newPassword = (body.newPassword || '').trim();
         const role = isMainAdmin && body.role === 'subadmin' ? 'subadmin' : 'user';
+        const targetCompanyId = isMainAdmin
+          ? (body.companyId || DEFAULT_COMPANY_ID)
+          : (userCompanyId || DEFAULT_COMPANY_ID);
+        const allocatedVehicleIds = Array.isArray(body.allocatedVehicleIds)
+          ? [...new Set(body.allocatedVehicleIds.filter((id) => typeof id === 'string' && id.trim()))]
+          : [];
         if (!/^[a-zA-Z0-9._-]{2,32}$/.test(newUserId)) {
           return res.status(400).json({ error: 'User ID must be 2–32 letters/numbers' });
         }
@@ -266,7 +432,12 @@ export default async function handler(req, res) {
         }
         const nextUsers = {
           ...authConfig.users,
-          [newUserId]: { password: newPassword, role }
+          [newUserId]: {
+            password: newPassword,
+            role,
+            companyId: targetCompanyId,
+            allocatedVehicleIds
+          }
         };
         const nextDeleted = authConfig.deletedUsers.filter((id) => id !== newUserId);
         await writeJsonBlob(AUTH_CONFIG_PATH, {
@@ -276,12 +447,108 @@ export default async function handler(req, res) {
         });
         return res.status(200).json({
           ok: true,
-          accounts: Object.entries(nextUsers).map(([id, info]) => ({
-            userId: id,
-            role: info.role,
-            password: isMainAdmin ? info.password : '••••••••'
-          }))
+          accounts: Object.entries(nextUsers)
+            .filter(([, info]) => isMainAdmin || info.companyId === userCompanyId)
+            .map(([id, info]) => ({
+              userId: id,
+              role: info.role,
+              companyId: info.companyId || null,
+              allocatedVehicleIds: info.allocatedVehicleIds || [],
+              password: isMainAdmin ? info.password : '••••••••'
+            }))
         });
+      }
+
+      if (action === 'updateUserAllocation') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can allocate vehicles or assign companies' });
+        }
+        const targetUserId = body.targetUserId;
+        const targetUser = authConfig.users[targetUserId];
+        if (!targetUser || targetUser.role === 'admin') {
+          return res.status(400).json({ error: 'Valid non-admin user required' });
+        }
+        const nextCompanyId = body.companyId || targetUser.companyId || DEFAULT_COMPANY_ID;
+        const nextAllocated = Array.isArray(body.allocatedVehicleIds)
+          ? [...new Set(body.allocatedVehicleIds.filter((id) => typeof id === 'string' && id.trim()))]
+          : [];
+        const nextUsers = {
+          ...authConfig.users,
+          [targetUserId]: {
+            ...targetUser,
+            companyId: nextCompanyId,
+            allocatedVehicleIds: nextAllocated
+          }
+        };
+        await writeJsonBlob(AUTH_CONFIG_PATH, {
+          users: nextUsers,
+          deletedUsers: authConfig.deletedUsers,
+          revokedBefore: authConfig.revokedBefore
+        });
+        return res.status(200).json({
+          ok: true,
+          accounts: formatAccountsFor('admin')
+        });
+      }
+
+      if (action === 'addCompany') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can add companies' });
+        }
+        const name = (body.name || '').trim();
+        const code = (body.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+        if (name.length < 2) {
+          return res.status(400).json({ error: 'Company name must be at least 2 characters' });
+        }
+        const stored = await readJsonBlob(BLOB_PATH);
+        const { data: migrated } = migrateFleetData(stored ? stored.data : {});
+        const duplicate = migrated.companies.some((c) => c.name.toLowerCase() === name.toLowerCase());
+        if (duplicate) {
+          return res.status(409).json({ error: 'Company already exists' });
+        }
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 20) || 'company';
+        const id = `comp_${slug}_${Date.now().toString(36).slice(-4)}`;
+        const newCompany = {
+          id,
+          name,
+          code: code || name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || 'CMP',
+          createdAt: Date.now()
+        };
+        const nextData = {
+          ...migrated,
+          companies: [...migrated.companies, newCompany]
+        };
+        await writeJsonBlob(BLOB_PATH, {
+          updatedAt: Date.now(),
+          updatedBy: auth.userId,
+          data: nextData
+        });
+        return res.status(200).json({ ok: true, company: newCompany, companies: nextData.companies });
+      }
+
+      if (action === 'deleteCompany') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can delete companies' });
+        }
+        const companyId = body.companyId;
+        if (!companyId || companyId === DEFAULT_COMPANY_ID) {
+          return res.status(400).json({ error: 'Cannot delete the primary DSB Borewells company' });
+        }
+        const stored = await readJsonBlob(BLOB_PATH);
+        const { data: migrated } = migrateFleetData(stored ? stored.data : {});
+        const hasVehicles = migrated.trucks.some((t) => t.companyId === companyId);
+        const hasUsers = Object.values(authConfig.users).some((u) => u.companyId === companyId);
+        if (hasVehicles || hasUsers) {
+          return res.status(400).json({ error: 'Reassign or remove all vehicles and users from this company before deleting it' });
+        }
+        const nextCompanies = migrated.companies.filter((c) => c.id !== companyId);
+        const nextData = { ...migrated, companies: nextCompanies };
+        await writeJsonBlob(BLOB_PATH, {
+          updatedAt: Date.now(),
+          updatedBy: auth.userId,
+          data: nextData
+        });
+        return res.status(200).json({ ok: true, companies: nextCompanies });
       }
 
       if (action === 'deleteUser') {
@@ -303,11 +570,7 @@ export default async function handler(req, res) {
         });
         return res.status(200).json({
           ok: true,
-          accounts: Object.entries(nextUsers).map(([id, info]) => ({
-            userId: id,
-            role: info.role,
-            password: isMainAdmin ? info.password : '••••••••'
-          }))
+          accounts: formatAccountsFor(auth.role, isMainAdmin ? null : userCompanyId)
         });
       }
 
@@ -332,11 +595,7 @@ export default async function handler(req, res) {
         await writeJsonBlob(AUTH_CONFIG_PATH, nextConfig);
         return res.status(200).json({
           ok: true,
-          accounts: Object.entries(nextUsers).map(([id, info]) => ({
-            userId: id,
-            role: info.role,
-            password: info.password
-          }))
+          accounts: formatAccountsFor('admin')
         });
       }
 
@@ -348,8 +607,8 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'PUT') {
-    if (!isAdminOrSub) {
-      return res.status(403).json({ error: 'Only Admin or Sub-Admin can modify fleet data' });
+    if (!isMainAdmin) {
+      return res.status(403).json({ error: 'Only Super Admin (Jack) can modify fleet data' });
     }
 
     try {
@@ -358,20 +617,16 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Invalid fleet data payload' });
       }
 
+      const { data: normalized } = migrateFleetData(body.data);
       const payload = {
         updatedAt: Date.now(),
         updatedBy: auth.userId,
-        data: {
-          companyName: body.data.companyName || 'DSB BOREWELLS',
-          billTemplate: body.data.billTemplate || null,
-          trucks: body.data.trucks,
-          drivers: body.data.drivers
-        }
+        data: normalized
       };
 
       await writeJsonBlob(BLOB_PATH, payload);
 
-      return res.status(200).json({ ok: true, updatedAt: payload.updatedAt });
+      return res.status(200).json({ ok: true, updatedAt: payload.updatedAt, data: normalized });
     } catch (err) {
       console.error('PUT /api/fleet error:', err);
       return res.status(500).json({ error: 'Failed to save fleet data' });

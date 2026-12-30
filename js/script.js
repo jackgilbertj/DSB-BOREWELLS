@@ -46,9 +46,11 @@
   let state = {
     data: {
       companyName: 'DSB BOREWELLS',
+      companies: [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB' }],
       trucks: [],
       drivers: []
     },
+    selectedCompanyId: 'all',
     auth: null,
     loginLogs: [],
     accounts: [],
@@ -748,6 +750,14 @@
     if (avatarEl) avatarEl.textContent = userId.slice(0, 2).toUpperCase();
     if (nameEl) nameEl.textContent = meta.displayName;
     if (roleEl) roleEl.textContent = meta.roleLabel;
+
+    $$('[data-main-admin-only]').forEach((el) => {
+      el.hidden = !mainAdmin;
+    });
+    const compFilter = $('#admin-company-filter');
+    if (compFilter) {
+      compFilter.hidden = !mainAdmin;
+    }
   }
 
   let cloudSyncTimer = null;
@@ -807,6 +817,8 @@
       const payload = await res.json();
       if (payload && payload.role) {
         state.auth.role = payload.role;
+        if (payload.companyId !== undefined) state.auth.companyId = payload.companyId;
+        if (Array.isArray(payload.allocatedVehicleIds)) state.auth.allocatedVehicleIds = payload.allocatedVehicleIds;
         applyRoleUI();
       }
       if (payload && Array.isArray(payload.loginLogs)) {
@@ -849,9 +861,13 @@
           state.data = {
             companyName: payload.data.companyName || 'DSB BOREWELLS',
             billTemplate: payload.data.billTemplate || null,
+            companies: Array.isArray(payload.data.companies) && payload.data.companies.length > 0
+              ? payload.data.companies
+              : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB' }],
             trucks: payload.data.trucks,
             drivers: Array.isArray(payload.data.drivers) ? payload.data.drivers : []
           };
+          populateCompanySelects();
           applyBillTemplate();
           const anyModalOpen = $$('.modal-overlay').some((m) => !m.hidden);
           if (!anyModalOpen) {
@@ -939,8 +955,63 @@
   /* -------------------------------------------------------------------
      BRANDING SYNC
      ------------------------------------------------------------------- */
+  function getCompanyById(companyId) {
+    const list = state.data.companies || [];
+    return list.find((c) => c.id === companyId) || { id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB' };
+  }
+
+  function getVisibleTrucks() {
+    const all = state.data.trucks || [];
+    if (!isMainAdmin() || !state.selectedCompanyId || state.selectedCompanyId === 'all') {
+      return all;
+    }
+    return all.filter((t) => (t.companyId || 'comp_dsb') === state.selectedCompanyId);
+  }
+
+  function getVisibleDrivers() {
+    const all = state.data.drivers || [];
+    if (!isMainAdmin() || !state.selectedCompanyId || state.selectedCompanyId === 'all') {
+      return all;
+    }
+    return all.filter((d) => (d.companyId || 'comp_dsb') === state.selectedCompanyId);
+  }
+
+  function populateCompanySelects() {
+    const companies = (state.data.companies && state.data.companies.length > 0)
+      ? state.data.companies
+      : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB' }];
+
+    const filterSel = $('#admin-company-filter');
+    if (filterSel) {
+      const prev = state.selectedCompanyId || 'all';
+      filterSel.innerHTML = [
+        '<option value="all">All Companies</option>',
+        ...companies.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+      ].join('');
+      filterSel.value = companies.some((c) => c.id === prev) ? prev : 'all';
+      state.selectedCompanyId = filterSel.value;
+    }
+
+    ['#admin-new-usercompany', '#truck-company', '#allocate-user-company'].forEach((selId) => {
+      const el = $(selId);
+      if (!el) return;
+      const prev = el.value;
+      el.innerHTML = companies
+        .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+        .join('');
+      if (prev && companies.some((c) => c.id === prev)) {
+        el.value = prev;
+      } else if (companies.length > 0) {
+        el.value = companies[0].id;
+      }
+    });
+  }
+
   function syncBranding() {
-    const name = (state.data.companyName || 'DSB BOREWELLS').trim();
+    let name = (state.data.companyName || 'DSB BOREWELLS').trim();
+    if (isMainAdmin() && state.selectedCompanyId && state.selectedCompanyId !== 'all') {
+      name = getCompanyById(state.selectedCompanyId).name;
+    }
     $$('[data-brand-name]').forEach((el) => {
       el.textContent = name;
     });
@@ -1120,12 +1191,18 @@
   }
 
   function computeSummaryStats() {
-    const allDocs = getAllUnifiedDocuments();
-    const totalTrucks = state.data.trucks.length;
-    const totalDrivers = state.data.drivers.length;
+    const visibleTrucks = getVisibleTrucks();
+    const visibleDrivers = getVisibleDrivers();
+    const visibleTruckIds = new Set(visibleTrucks.map((t) => t.id));
+    const visibleDriverIds = new Set(visibleDrivers.map((d) => d.id));
+    const allDocs = getAllUnifiedDocuments().filter((d) =>
+      d.entityType === 'truck' ? visibleTruckIds.has(d.entityId) : visibleDriverIds.has(d.entityId)
+    );
+    const totalTrucks = visibleTrucks.length;
+    const totalDrivers = visibleDrivers.length;
 
     let activeInsurance = 0;
-    state.data.trucks.forEach((t) => {
+    visibleTrucks.forEach((t) => {
       const info = getExpiryInfo(t.insurance?.expiryDate);
       if (info.daysLeft !== null && info.daysLeft > 0) {
         activeInsurance += 1;
@@ -1350,7 +1427,7 @@
     const tabsEl = $('#vehicle-sector-tabs');
     if (!grid) return;
 
-    const trucks = state.data.trucks || [];
+    const trucks = getVisibleTrucks();
     const activeCat = state.filters.vehicleSectorCategory || 'all';
     const counts = { all: trucks.length, truck: 0, 'two-wheeler': 0, car: 0 };
     trucks.forEach((t) => {
@@ -1419,7 +1496,7 @@
   function renderDashboard() {
     const stats = computeSummaryStats();
     const catCounts = { truck: 0, car: 0, 'two-wheeler': 0 };
-    (state.data.trucks || []).forEach((t) => {
+    getVisibleTrucks().forEach((t) => {
       const k = getVehicleCategory(t.type).key;
       catCounts[k] = (catCounts[k] || 0) + 1;
     });
@@ -1619,7 +1696,7 @@
     const statusFilter = state.filters.trucksStatus;
     const sortBy = state.filters.trucksSort;
 
-    let list = state.data.trucks.filter((t) => {
+    let list = getVisibleTrucks().filter((t) => {
       if (q) {
         const hay = [
           t.plate,
@@ -2762,6 +2839,7 @@
     const form = $('#truck-form');
     form.reset();
     $('#truck-form-error').hidden = true;
+    populateCompanySelects();
 
     if (truckId) {
       const truck = getTruckById(truckId);
@@ -2773,6 +2851,7 @@
       $('#truck-name').value = truck.name || '';
       $('#truck-model').value = truck.model || '';
       $('#truck-type').value = truck.type || 'Borewell Rig Truck';
+      if ($('#truck-company')) $('#truck-company').value = truck.companyId || 'comp_dsb';
       $('#truck-notes').value = truck.notes || '';
 
       $('#truck-ins-company').value = truck.insurance?.company || '';
@@ -2803,6 +2882,11 @@
       $('#truck-modal-title').textContent = 'Add New Truck';
       $('#truck-save-btn').innerHTML = `<i data-lucide="check"></i><span>Save Truck</span>`;
       $('#truck-id').value = '';
+      if ($('#truck-company')) {
+        $('#truck-company').value = (state.selectedCompanyId && state.selectedCompanyId !== 'all')
+          ? state.selectedCompanyId
+          : 'comp_dsb';
+      }
       state.tempTruckDocs = createStandardDocs();
     }
 
@@ -2855,6 +2939,7 @@
 
     const payload = {
       id: id || uid('trk'),
+      companyId: ($('#truck-company')?.value || (id ? getTruckById(id)?.companyId : null) || 'comp_dsb'),
       plate,
       name,
       model: $('#truck-model').value.trim(),
@@ -4777,6 +4862,102 @@
     </div>`;
   }
 
+  function renderAdminCompanies() {
+    const container = $('#admin-companies-container');
+    const countBadge = $('#admin-companies-count');
+    if (!container) return;
+
+    const companies = (state.data.companies && state.data.companies.length > 0)
+      ? state.data.companies
+      : [{ id: 'comp_dsb', name: 'DSB Borewells', code: 'DSB' }];
+    if (countBadge) {
+      countBadge.textContent = `${companies.length} ${companies.length === 1 ? 'Company' : 'Companies'}`;
+    }
+
+    const trucks = state.data.trucks || [];
+    const accounts = state.accounts || [];
+
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Company</th>
+            <th>Code</th>
+            <th>Vehicles</th>
+            <th>Users</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${companies
+            .map((c) => {
+              const vCount = trucks.filter((t) => (t.companyId || 'comp_dsb') === c.id).length;
+              const uCount = accounts.filter((a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === c.id).length;
+              const canDelete = c.id !== 'comp_dsb' && vCount === 0 && uCount === 0;
+              return `<tr>
+                <td><strong>${escapeHtml(c.name)}</strong></td>
+                <td><span class="company-badge">${escapeHtml(c.code || 'CMP')}</span></td>
+                <td>${vCount}</td>
+                <td>${uCount}</td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-secondary btn-sm" data-focus-company="${escapeHtml(c.id)}">View Fleet</button>
+                    ${canDelete ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-company="${escapeHtml(c.id)}">Delete</button>` : ''}
+                  </div>
+                </td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  function renderAllocateVehicleCheckboxes(companyId, selectedIds = []) {
+    const listEl = $('#allocate-vehicles-list');
+    const countEl = $('#allocate-selected-count');
+    if (!listEl) return;
+
+    const selectedSet = new Set(selectedIds);
+    const companyTrucks = (state.data.trucks || []).filter((t) => (t.companyId || 'comp_dsb') === companyId);
+
+    if (companyTrucks.length === 0) {
+      listEl.innerHTML = `<div class="cell-sub" style="padding:12px;text-align:center;">No vehicles in this company yet. Add vehicles to this company first.</div>`;
+      if (countEl) countEl.textContent = '0';
+      return;
+    }
+
+    listEl.innerHTML = companyTrucks
+      .map((t) => {
+        const checked = selectedSet.has(t.id);
+        return `<label class="allocate-vehicle-item">
+          <span class="allocate-vehicle-left">
+            <input type="checkbox" class="allocate-vehicle-cb" value="${escapeHtml(t.id)}" ${checked ? 'checked' : ''}>
+            <span class="allocate-vehicle-plate">${escapeHtml(t.plate)}</span>
+            <span class="allocate-vehicle-name">${escapeHtml(t.name)}</span>
+          </span>
+          <span class="allocate-vehicle-type">${escapeHtml(t.type || 'Vehicle')}</span>
+        </label>`;
+      })
+      .join('');
+
+    if (countEl) {
+      countEl.textContent = String(listEl.querySelectorAll('.allocate-vehicle-cb:checked').length);
+    }
+  }
+
+  function openAllocateVehiclesModal(userId) {
+    const acc = (state.accounts || []).find((a) => a.userId === userId);
+    if (!acc) return;
+    populateCompanySelects();
+    $('#allocate-target-userid').value = acc.userId;
+    $('#allocate-modal-subtitle').textContent = `Assign company and specific vehicles for "${acc.userId}".`;
+    const compId = acc.companyId || 'comp_dsb';
+    if ($('#allocate-user-company')) $('#allocate-user-company').value = compId;
+    renderAllocateVehicleCheckboxes(compId, acc.allocatedVehicleIds || []);
+    openModal('allocate-vehicles-modal');
+  }
+
   function renderAdminCreds() {
     const container = $('#admin-login-creds-container');
     const countBadge = $('#admin-creds-count');
@@ -4788,6 +4969,8 @@
         : Object.entries(AUTH_ACCOUNTS).map(([id, info]) => ({
             userId: id,
             role: info.role,
+            companyId: info.role === 'admin' ? null : 'comp_dsb',
+            allocatedVehicleIds: [],
             password: info.password
           }));
 
@@ -4810,6 +4993,8 @@
           <tr>
             <th>User ID</th>
             <th>Role</th>
+            <th>Company</th>
+            <th>Allocated Vehicles</th>
             <th>Password</th>
             <th>Actions</th>
           </tr>
@@ -4819,20 +5004,34 @@
             .map((acc) => {
               const roleBadge =
                 acc.role === 'admin'
-                  ? `<span class="status-badge status-valid"><span class="status-dot"></span>Admin</span>`
+                  ? `<span class="status-badge status-valid"><span class="status-dot"></span>Super Admin</span>`
                   : acc.role === 'subadmin'
                     ? `<span class="status-badge status-info"><span class="status-dot"></span>Sub-Admin</span>`
-                    : `<span class="status-badge status-warning"><span class="status-dot"></span>User (View Only)</span>`;
+                    : `<span class="status-badge status-warning"><span class="status-dot"></span>User</span>`;
+              const compLabel =
+                acc.role === 'admin'
+                  ? '<span class="company-badge">All Companies</span>'
+                  : `<span class="company-badge">${escapeHtml(getCompanyById(acc.companyId || 'comp_dsb').name)}</span>`;
+              const allocCount = Array.isArray(acc.allocatedVehicleIds) ? acc.allocatedVehicleIds.length : 0;
+              const allocCell =
+                acc.role === 'admin'
+                  ? '<span class="cell-sub">All Vehicles</span>'
+                  : acc.role === 'subadmin'
+                    ? '<span class="cell-sub">Company Fleet</span>'
+                    : `<span class="cell-sub">${allocCount} ${allocCount === 1 ? 'Vehicle' : 'Vehicles'}</span>`;
               const passCell = mainAdmin
-                ? `<input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:140px;max-width:220px;">`
+                ? `<input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:130px;max-width:190px;">`
                 : `<span class="cell-sub">••••••••</span>`;
               const canRemove = acc.userId !== 'jack' && acc.userId !== (state.auth && state.auth.userId) && (mainAdmin || acc.role === 'user');
               return `<tr>
                 <td><strong>${escapeHtml(acc.userId)}</strong></td>
                 <td>${roleBadge}</td>
+                <td>${compLabel}</td>
+                <td>${allocCell}</td>
                 <td>${passCell}</td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${mainAdmin && acc.role !== 'admin' ? `<button type="button" class="btn btn-secondary btn-sm" data-allocate-user="${escapeHtml(acc.userId)}">Allocate</button>` : ''}
                     ${mainAdmin ? `<button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>` : ''}
                     ${canRemove ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-cred-user="${escapeHtml(acc.userId)}">Remove</button>` : ''}
                     ${!mainAdmin && !canRemove ? '<span class="cell-sub">—</span>' : ''}
@@ -4959,6 +5158,8 @@
 
   function renderAdminAccessView() {
     if (!isAdmin()) return;
+    populateCompanySelects();
+    renderAdminCompanies();
     renderAdminLoginLogs();
     renderAdminCreds();
     renderAdminPendingRequests();
@@ -5628,12 +5829,93 @@
       sendForceLogout(btn.getAttribute('data-force-logout'));
     });
 
+    $('#admin-company-filter')?.addEventListener('change', (e) => {
+      state.selectedCompanyId = e.target.value || 'all';
+      syncBranding();
+      renderCurrentView();
+      refreshIcons();
+    });
+
+    $('#admin-add-company-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!isMainAdmin() || !state.auth || !state.auth.token) return;
+      const name = ($('#admin-new-company-name')?.value || '').trim();
+      const code = ($('#admin-new-company-code')?.value || '').trim().toUpperCase();
+      if (name.length < 2) {
+        showToast('Company name must be at least 2 characters.', 'warning');
+        return;
+      }
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'addCompany', name, code })
+        });
+        const payload = await res.json();
+        if (res.ok && Array.isArray(payload.companies)) {
+          state.data.companies = payload.companies;
+          populateCompanySelects();
+          renderAdminCompanies();
+          $('#admin-add-company-form').reset();
+          showToast(`Added company "${name}"!`);
+        } else {
+          showToast((payload && payload.error) || 'Could not add company.', 'error');
+        }
+      } catch (err) {
+        console.warn('Add company failed:', err);
+        showToast('Offline: could not add company.', 'error');
+      }
+    });
+
+    $('#admin-companies-container')?.addEventListener('click', async (e) => {
+      const focusBtn = e.target.closest('[data-focus-company]');
+      if (focusBtn) {
+        const cid = focusBtn.getAttribute('data-focus-company');
+        state.selectedCompanyId = cid;
+        if ($('#admin-company-filter')) $('#admin-company-filter').value = cid;
+        syncBranding();
+        navigateTo('vehicle-sector');
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-delete-company]');
+      if (delBtn && isMainAdmin() && state.auth && state.auth.token) {
+        const companyId = delBtn.getAttribute('data-delete-company');
+        try {
+          const res = await fetch('/api/fleet', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Basic ${state.auth.token}`
+            },
+            body: JSON.stringify({ action: 'deleteCompany', companyId })
+          });
+          const payload = await res.json();
+          if (res.ok && Array.isArray(payload.companies)) {
+            state.data.companies = payload.companies;
+            if (state.selectedCompanyId === companyId) state.selectedCompanyId = 'all';
+            populateCompanySelects();
+            renderAdminCompanies();
+            showToast('Company deleted.', 'info');
+          } else {
+            showToast((payload && payload.error) || 'Could not delete company.', 'error');
+          }
+        } catch (err) {
+          console.warn('Delete company failed:', err);
+        }
+      }
+    });
+
     $('#admin-add-user-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!isAdmin() || !state.auth || !state.auth.token) return;
       const newUserId = ($('#admin-new-userid')?.value || '').trim();
       const newPassword = ($('#admin-new-userpass')?.value || '').trim();
       const role = $('#admin-new-userrole')?.value || 'user';
+      const companyId = $('#admin-new-usercompany')?.value || 'comp_dsb';
       if (!newUserId || newPassword.length < 3) {
         showToast('Enter a valid User ID and password (min 3 chars).', 'warning');
         return;
@@ -5645,14 +5927,15 @@
             'Content-Type': 'application/json',
             Authorization: `Basic ${state.auth.token}`
           },
-          body: JSON.stringify({ action: 'addUser', newUserId, newPassword, role })
+          body: JSON.stringify({ action: 'addUser', newUserId, newPassword, role, companyId })
         });
         const payload = await res.json();
         if (res.ok && Array.isArray(payload.accounts)) {
           state.accounts = payload.accounts;
           renderAdminCreds();
+          renderAdminCompanies();
           $('#admin-add-user-form').reset();
-          showToast(`Added user "${newUserId}" (${role === 'subadmin' ? 'Sub-Admin' : 'View Only'}) live!`);
+          showToast(`Added user "${newUserId}" under ${getCompanyById(companyId).name}!`);
         } else {
           showToast((payload && payload.error) || 'Could not add user.', 'error');
         }
@@ -5662,7 +5945,67 @@
       }
     });
 
+    $('#allocate-user-company')?.addEventListener('change', (e) => {
+      const targetUserId = $('#allocate-target-userid')?.value;
+      const acc = (state.accounts || []).find((a) => a.userId === targetUserId);
+      const selected = acc && acc.companyId === e.target.value ? (acc.allocatedVehicleIds || []) : [];
+      renderAllocateVehicleCheckboxes(e.target.value, selected);
+    });
+
+    $('#allocate-vehicles-list')?.addEventListener('change', () => {
+      const count = $$('#allocate-vehicles-list .allocate-vehicle-cb:checked').length;
+      if ($('#allocate-selected-count')) $('#allocate-selected-count').textContent = String(count);
+    });
+
+    $('#allocate-select-all-btn')?.addEventListener('click', () => {
+      const cbs = $$('#allocate-vehicles-list .allocate-vehicle-cb');
+      cbs.forEach((cb) => { cb.checked = true; });
+      if ($('#allocate-selected-count')) $('#allocate-selected-count').textContent = String(cbs.length);
+    });
+
+    $('#allocate-clear-all-btn')?.addEventListener('click', () => {
+      $$('#allocate-vehicles-list .allocate-vehicle-cb').forEach((cb) => { cb.checked = false; });
+      if ($('#allocate-selected-count')) $('#allocate-selected-count').textContent = '0';
+    });
+
+    $('#allocate-vehicles-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!isMainAdmin() || !state.auth || !state.auth.token) return;
+      const targetUserId = $('#allocate-target-userid')?.value;
+      const companyId = $('#allocate-user-company')?.value || 'comp_dsb';
+      const allocatedVehicleIds = $$('#allocate-vehicles-list .allocate-vehicle-cb:checked').map((cb) => cb.value);
+      try {
+        const res = await fetch('/api/fleet', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${state.auth.token}`
+          },
+          body: JSON.stringify({ action: 'updateUserAllocation', targetUserId, companyId, allocatedVehicleIds })
+        });
+        const payload = await res.json();
+        if (res.ok && Array.isArray(payload.accounts)) {
+          state.accounts = payload.accounts;
+          renderAdminCreds();
+          renderAdminCompanies();
+          closeModal('allocate-vehicles-modal');
+          showToast(`Updated allocation for "${targetUserId}" (${allocatedVehicleIds.length} vehicles).`);
+        } else {
+          showToast((payload && payload.error) || 'Could not update allocation.', 'error');
+        }
+      } catch (err) {
+        console.warn('Allocation update failed:', err);
+        showToast('Offline: could not save allocation.', 'error');
+      }
+    });
+
     $('#admin-login-creds-container')?.addEventListener('click', async (e) => {
+      const allocBtn = e.target.closest('[data-allocate-user]');
+      if (allocBtn && isMainAdmin()) {
+        openAllocateVehiclesModal(allocBtn.getAttribute('data-allocate-user'));
+        return;
+      }
+
       const delBtn = e.target.closest('[data-delete-cred-user]');
       if (delBtn && isAdmin() && state.auth && state.auth.token) {
         const targetUserId = delBtn.getAttribute('data-delete-cred-user');
