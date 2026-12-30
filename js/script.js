@@ -4830,23 +4830,28 @@
       const voices = (window.speechSynthesis.getVoices() || cachedVoices || []);
       if (voices.length === 0) return null;
 
-      const femaleHints = /(female|woman|heera|neerja|kavya|priya|kalpana|aria|jenny|zira|samantha|victoria|karen|moira|serena|susan|hazel|libby|sonia|natasha|veena|lekha|aditi|raveena|pallavi|shruti|swara|valluvar|google uk english female|google us english)/i;
-      const maleHints = /\b(male|man|ravi|prabhat|mark|david|daniel|george|rishi|alex|fred|guy|christopher|ryan|richard|thomas|hemant|madhur)\b/i;
+      // Strictly restrict to English or Tamil voices only
+      const allowedVoices = voices.filter((v) => /^(en|ta)(-|$)/i.test((v.lang || '').trim()));
+      const pool = allowedVoices.length > 0 ? allowedVoices : voices;
+
+      const femaleHints = /(female|woman|heera|neerja|kavya|priya|kalpana|aria|jenny|zira|samantha|victoria|karen|moira|serena|susan|hazel|libby|sonia|natasha|veena|lekha|aditi|raveena|pallavi|shruti|valluvar|google uk english female|google us english)/i;
+      const maleHints = /\b(male|man|ravi|prabhat|mark|david|daniel|george|rishi|alex|fred|guy|christopher|ryan|richard|thomas)\b/i;
       const naturalHints = /(natural|neural|google|online|enhanced|premium)/i;
-      const targetPrefix = (lang || 'en-IN').split('-')[0].toLowerCase();
+      const wantsTamil = /^ta(-|$)/i.test(lang || '');
 
       let best = null;
       let bestScore = -999;
 
-      voices.forEach((v) => {
+      pool.forEach((v) => {
         const name = (v.name || '').toLowerCase();
         const vLang = (v.lang || '').toLowerCase();
         let score = 0;
 
-        if (vLang === (lang || '').toLowerCase()) score += 45;
-        else if (vLang.startsWith('en-in') || vLang.startsWith('ta')) score += 38;
-        else if (vLang.startsWith(targetPrefix)) score += 30;
-        else if (vLang.startsWith('en')) score += 20;
+        if (wantsTamil && vLang.startsWith('ta')) score += 60;
+        else if (vLang === 'en-in') score += 50;
+        else if (vLang.startsWith('ta')) score += 45;
+        else if (vLang === 'en-gb' || vLang === 'en-us') score += 35;
+        else if (vLang.startsWith('en')) score += 25;
 
         if (femaleHints.test(name)) score += 120;
         if (maleHints.test(name)) score -= 120;
@@ -4858,7 +4863,7 @@
         }
       });
 
-      return best || voices[0];
+      return best || pool[0];
     }
 
     function speakText(text) {
