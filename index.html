@@ -174,6 +174,170 @@
   </main>
 
   <!-- =========================
+       PORTAL CHOICE VIEW (BEFORE HOME)
+       ========================= -->
+  <main id="portal-view" class="portal-page" aria-label="Choose Workspace" hidden>
+    <div class="portal-container">
+      <header class="portal-header">
+        <div class="brand-lockup">
+          <span class="brand-logo-box brand-logo-box-lg">
+            <img src="assets/images/dsb-logo.jpg" alt="DSB Borewells logo" class="brand-logo-img" width="52" height="52">
+          </span>
+          <div>
+            <h1 class="portal-brand-title" data-brand-name>DSB BOREWELLS</h1>
+            <p class="portal-brand-sub">Krishnagiri · Select a section to continue</p>
+          </div>
+        </div>
+        <div class="portal-header-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="portal-logout-btn">
+            <i data-lucide="log-out"></i>
+            <span>Logout</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="portal-cards-grid">
+        <button type="button" class="portal-choice-card" id="portal-choose-quotation">
+          <span class="portal-choice-icon kpi-icon-amber">
+            <i data-lucide="receipt"></i>
+          </span>
+          <div class="portal-choice-body">
+            <h2>Quotation / Bill</h2>
+            <p>Calculate borewell depth slabs (0–1500 ft), Transport, Padi, Grand Total, edit any value, and share as PDF.</p>
+          </div>
+          <span class="portal-choice-cta">
+            <span>Open Bill Calculator</span>
+            <i data-lucide="arrow-right"></i>
+          </span>
+        </button>
+
+        <button type="button" class="portal-choice-card" id="portal-choose-documents">
+          <span class="portal-choice-icon kpi-icon-blue">
+            <i data-lucide="folder-open"></i>
+          </span>
+          <div class="portal-choice-body">
+            <h2>Documents</h2>
+            <p>Access Fleet Overview, Vehicle Sector, Trucks, Cars, Bikes, Drivers, Insurance Documents, and Help Bot.</p>
+          </div>
+          <span class="portal-choice-cta">
+            <span>Open Documents Console</span>
+            <i data-lucide="arrow-right"></i>
+          </span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================
+       QUOTATION / BILL VIEW
+       ========================= -->
+  <main id="quotation-view" class="quotation-page" aria-label="DSB Borewells Quotation and Bill" hidden>
+    <div class="quotation-shell">
+      <div class="quotation-toolbar no-print">
+        <button type="button" class="btn btn-secondary btn-sm" id="quotation-back-btn">
+          <i data-lucide="arrow-left"></i>
+          <span>Back</span>
+        </button>
+        <div class="quotation-toolbar-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="quotation-reset-btn">
+            <i data-lucide="rotate-ccw"></i>
+            <span>Clear</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="quotation-print-btn">
+            <i data-lucide="printer"></i>
+            <span>Print</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" id="quotation-pdf-btn">
+            <i data-lucide="share-2"></i>
+            <span>Share / Save PDF</span>
+          </button>
+        </div>
+      </div>
+
+      <article class="bill-sheet" id="bill-sheet">
+        <header class="bill-header">
+          <div class="bill-brand">
+            <img src="assets/images/dsb-logo.jpg" alt="DSB Borewells logo" class="bill-logo" width="60" height="60">
+            <div>
+              <h1 class="bill-company" data-brand-name>DSB BOREWELLS</h1>
+              <p class="bill-tagline">KRISHNAGIRI · QUALITY · DEPTH · TRUST</p>
+            </div>
+          </div>
+          <div class="bill-meta">
+            <select id="bill-doc-kind" class="form-control form-control-sm bill-kind-select" aria-label="Bill or Quotation">
+              <option value="QUOTATION">QUOTATION</option>
+              <option value="BILL / ESTIMATE">BILL / ESTIMATE</option>
+            </select>
+            <div class="bill-date-row">
+              <label for="bill-date-input">Date:</label>
+              <input type="date" id="bill-date-input" class="form-control form-control-sm">
+            </div>
+          </div>
+        </header>
+
+        <div class="bill-customer-grid">
+          <div class="form-group">
+            <label for="bill-customer-name">Customer / Party Name</label>
+            <input type="text" id="bill-customer-name" class="form-control form-control-sm" placeholder="Enter customer name">
+          </div>
+          <div class="form-group">
+            <label for="bill-customer-place">Site / Phone (Optional)</label>
+            <input type="text" id="bill-customer-place" class="form-control form-control-sm" placeholder="Location or phone">
+          </div>
+        </div>
+
+        <div class="bill-table-wrap">
+          <table class="bill-table">
+            <thead>
+              <tr>
+                <th>Depth Slab (ft)</th>
+                <th>Feet</th>
+                <th>Rate (Rs.)</th>
+                <th>Amount (Rs.)</th>
+              </tr>
+            </thead>
+            <tbody id="bill-slabs-tbody">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="bill-summary-grid">
+          <div class="bill-extras">
+            <div class="bill-extra-row">
+              <label for="bill-transport-input">Transport (Rs.)</label>
+              <input type="number" id="bill-transport-input" class="form-control form-control-sm bill-num-input" min="0" step="any" placeholder="0">
+            </div>
+            <div class="bill-extra-row">
+              <label for="bill-padi-input">Padi (Rs.)</label>
+              <input type="number" id="bill-padi-input" class="form-control form-control-sm bill-num-input" min="0" step="any" placeholder="0">
+            </div>
+          </div>
+
+          <div class="bill-totals-box">
+            <div class="bill-total-line">
+              <span>Total Feet</span>
+              <strong id="bill-total-feet" class="tabular">0 ft</strong>
+            </div>
+            <div class="bill-total-line">
+              <span>Total Product Sum</span>
+              <strong id="bill-product-sum" class="tabular">Rs. 0</strong>
+            </div>
+            <div class="bill-total-line">
+              <span>Transport + Padi</span>
+              <strong id="bill-extras-sum" class="tabular">Rs. 0</strong>
+            </div>
+            <div class="bill-grand-total-row">
+              <label for="bill-grand-total-input">Grand Total (Rs.)</label>
+              <input type="number" id="bill-grand-total-input" class="form-control bill-grand-input tabular" min="0" step="any" value="0">
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <!-- =========================
        AUTHENTICATED APP SHELL
        ========================= -->
   <div id="app-view" class="app-shell" hidden>
@@ -317,6 +481,10 @@
         </div>
 
         <div class="topbar-right">
+          <button type="button" id="switch-portal-btn" class="btn btn-secondary btn-sm" title="Switch between Quotation/Bill and Documents">
+            <i data-lucide="layout-grid"></i>
+            <span>Home</span>
+          </button>
           <span id="readonly-badge" class="status-badge status-missing" hidden>View Only</span>
           <div class="today-chip" title="Current system date used for expiry calculations">
             <i data-lucide="calendar" aria-hidden="true"></i>

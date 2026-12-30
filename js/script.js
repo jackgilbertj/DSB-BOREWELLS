@@ -3268,8 +3268,22 @@
   /* -------------------------------------------------------------------
      LOGIN & LOGOUT FLOW
      ------------------------------------------------------------------- */
-  function showAppView() {
+  function showPortalView() {
     $('#login-view').hidden = true;
+    $('#app-view').hidden = true;
+    if ($('#quotation-view')) $('#quotation-view').hidden = true;
+    if ($('#portal-view')) $('#portal-view').hidden = false;
+    const botRoot = $('#help-bot-root');
+    if (botRoot) botRoot.hidden = true;
+    applyRoleUI();
+    syncBranding();
+    refreshIcons();
+  }
+
+  function openDocumentsConsole() {
+    $('#login-view').hidden = true;
+    if ($('#portal-view')) $('#portal-view').hidden = true;
+    if ($('#quotation-view')) $('#quotation-view').hidden = true;
     $('#app-view').hidden = false;
     const botRoot = $('#help-bot-root');
     if (botRoot) botRoot.hidden = false;
@@ -3277,6 +3291,20 @@
     syncBranding();
     navigateTo('dashboard');
     startLiveSync();
+  }
+
+  function openQuotationView() {
+    $('#login-view').hidden = true;
+    if ($('#portal-view')) $('#portal-view').hidden = true;
+    $('#app-view').hidden = true;
+    if ($('#quotation-view')) $('#quotation-view').hidden = false;
+    const botRoot = $('#help-bot-root');
+    if (botRoot) botRoot.hidden = true;
+    refreshIcons();
+  }
+
+  function showAppView() {
+    showPortalView();
   }
 
   let loginSuccessTimer = null;
@@ -3315,6 +3343,8 @@
     if (botRoot) botRoot.hidden = true;
     const botPanel = $('#help-bot-panel');
     if (botPanel) botPanel.hidden = true;
+    if ($('#portal-view')) $('#portal-view').hidden = true;
+    if ($('#quotation-view')) $('#quotation-view').hidden = true;
     $('#app-view').hidden = true;
     $('#login-view').hidden = false;
     $('#login-form').reset();
@@ -5833,6 +5863,256 @@
   }
 
   /* -------------------------------------------------------------------
+     PORTAL SELECTOR & QUOTATION / BILL CALCULATOR
+     ------------------------------------------------------------------- */
+  function initPortalAndQuotation() {
+    $('#portal-choose-quotation')?.addEventListener('click', openQuotationView);
+    $('#portal-choose-documents')?.addEventListener('click', openDocumentsConsole);
+    $('#portal-logout-btn')?.addEventListener('click', () => {
+      clearAuth();
+      showLoginView();
+      showToast('Signed out.', 'info');
+    });
+    $('#switch-portal-btn')?.addEventListener('click', () => {
+      stopLiveSync();
+      showPortalView();
+    });
+    $('#quotation-back-btn')?.addEventListener('click', showPortalView);
+
+    const tbody = $('#bill-slabs-tbody');
+    const transportInput = $('#bill-transport-input');
+    const padiInput = $('#bill-padi-input');
+    const grandInput = $('#bill-grand-total-input');
+    const dateInput = $('#bill-date-input');
+    if (!tbody || !transportInput || !padiInput || !grandInput) return;
+
+    const SLABS = [
+      { label: '0 – 300 ft', defaultFeet: 300 },
+      { label: '300 – 400 ft', defaultFeet: 100 },
+      { label: '400 – 500 ft', defaultFeet: 100 },
+      { label: '500 – 600 ft', defaultFeet: 100 },
+      { label: '600 – 700 ft', defaultFeet: 100 },
+      { label: '700 – 800 ft', defaultFeet: 100 },
+      { label: '800 – 900 ft', defaultFeet: 100 },
+      { label: '900 – 1000 ft', defaultFeet: 100 },
+      { label: '1000 – 1100 ft', defaultFeet: 100 },
+      { label: '1100 – 1200 ft', defaultFeet: 100 },
+      { label: '1200 – 1300 ft', defaultFeet: 100 },
+      { label: '1300 – 1400 ft', defaultFeet: 100 },
+      { label: '1400 – 1500 ft', defaultFeet: 100 }
+    ];
+
+    if (dateInput && !dateInput.value) {
+      dateInput.value = toISODateLocal(getTodayLocal());
+    }
+
+    function renderSlabs() {
+      tbody.innerHTML = SLABS.map(
+        (s, idx) => `
+        <tr data-slab-row="${idx}">
+          <td><strong>${escapeHtml(s.label)}</strong></td>
+          <td><input type="number" class="form-control form-control-sm bill-num-input" data-slab-feet="${idx}" min="0" step="any" value="${s.defaultFeet}" aria-label="${escapeHtml(s.label)} feet"></td>
+          <td><input type="number" class="form-control form-control-sm bill-num-input" data-slab-rate="${idx}" min="0" step="any" placeholder="0" aria-label="${escapeHtml(s.label)} rate"></td>
+          <td><input type="number" class="form-control form-control-sm bill-num-input" data-slab-amount="${idx}" min="0" step="any" value="0" aria-label="${escapeHtml(s.label)} amount"></td>
+        </tr>
+      `
+      ).join('');
+    }
+
+    function recalculateBill(skipGrandUpdate = false) {
+      let totalFeet = 0;
+      let productSum = 0;
+      SLABS.forEach((_, idx) => {
+        const feetVal = Number($(`[data-slab-feet="${idx}"]`)?.value || 0);
+        const rateVal = Number($(`[data-slab-rate="${idx}"]`)?.value || 0);
+        const amtVal = Number($(`[data-slab-amount="${idx}"]`)?.value || 0);
+        if (rateVal > 0 || amtVal > 0) {
+          totalFeet += Math.max(0, feetVal);
+        }
+        productSum += Math.max(0, amtVal);
+      });
+
+      const transport = Math.max(0, Number(transportInput.value || 0));
+      const padi = Math.max(0, Number(padiInput.value || 0));
+      const extrasSum = transport + padi;
+      const grandTotal = productSum + extrasSum;
+
+      if ($('#bill-total-feet')) $('#bill-total-feet').textContent = `${totalFeet} ft`;
+      if ($('#bill-product-sum')) $('#bill-product-sum').textContent = `Rs. ${productSum.toLocaleString('en-IN')}`;
+      if ($('#bill-extras-sum')) $('#bill-extras-sum').textContent = `Rs. ${extrasSum.toLocaleString('en-IN')}`;
+      if (!skipGrandUpdate) {
+        grandInput.value = String(Math.round(grandTotal * 100) / 100);
+      }
+    }
+
+    tbody.addEventListener('input', (e) => {
+      const target = e.target;
+      const fIdx = target.getAttribute('data-slab-feet');
+      const rIdx = target.getAttribute('data-slab-rate');
+      const aIdx = target.getAttribute('data-slab-amount');
+
+      if (fIdx !== null || rIdx !== null) {
+        const idx = fIdx !== null ? fIdx : rIdx;
+        const feet = Math.max(0, Number($(`[data-slab-feet="${idx}"]`)?.value || 0));
+        const rate = Math.max(0, Number($(`[data-slab-rate="${idx}"]`)?.value || 0));
+        const amtEl = $(`[data-slab-amount="${idx}"]`);
+        if (amtEl) amtEl.value = String(Math.round(feet * rate * 100) / 100);
+        recalculateBill(false);
+      } else if (aIdx !== null) {
+        recalculateBill(false);
+      }
+    });
+
+    [transportInput, padiInput].forEach((el) => {
+      el.addEventListener('input', () => recalculateBill(false));
+    });
+
+    $('#quotation-reset-btn')?.addEventListener('click', () => {
+      renderSlabs();
+      transportInput.value = '';
+      padiInput.value = '';
+      if ($('#bill-customer-name')) $('#bill-customer-name').value = '';
+      if ($('#bill-customer-place')) $('#bill-customer-place').value = '';
+      if (dateInput) dateInput.value = toISODateLocal(getTodayLocal());
+      recalculateBill(false);
+      showToast('Bill cleared.', 'info');
+    });
+
+    $('#quotation-print-btn')?.addEventListener('click', () => {
+      window.print();
+    });
+
+    function loadJsPdfScript() {
+      return new Promise((resolve, reject) => {
+        if (window.jspdf && window.jspdf.jsPDF) {
+          resolve(window.jspdf.jsPDF);
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+        s.onload = () => resolve(window.jspdf && window.jspdf.jsPDF);
+        s.onerror = () => reject(new Error('Could not load PDF library'));
+        document.head.appendChild(s);
+      });
+    }
+
+    $('#quotation-pdf-btn')?.addEventListener('click', async () => {
+      const btn = $('#quotation-pdf-btn');
+      if (btn) btn.disabled = true;
+      try {
+        const JsPDF = await loadJsPdfScript();
+        if (!JsPDF) throw new Error('jsPDF unavailable');
+
+        const doc = new JsPDF({ unit: 'pt', format: 'a4' });
+        const kind = $('#bill-doc-kind')?.value || 'QUOTATION';
+        const dateVal = dateInput?.value || toISODateLocal(getTodayLocal());
+        const custName = ($('#bill-customer-name')?.value || '').trim() || '—';
+        const custPlace = ($('#bill-customer-place')?.value || '').trim() || '—';
+
+        let y = 48;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(20);
+        doc.text('DSB BOREWELLS', 40, y);
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'normal');
+        doc.text('KRISHNAGIRI · QUALITY · DEPTH · TRUST', 40, y + 16);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(14);
+        doc.text(kind, 555, y, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.text(`Date: ${formatDisplayDate(dateVal)}`, 555, y + 16, { align: 'right' });
+
+        y += 36;
+        doc.line(40, y, 555, y);
+        y += 20;
+
+        doc.setFontSize(10);
+        doc.text(`Customer: ${custName}`, 40, y);
+        doc.text(`Site / Phone: ${custPlace}`, 320, y);
+        y += 22;
+
+        // Table Header
+        doc.setFillColor(241, 245, 249);
+        doc.rect(40, y - 12, 515, 20, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.text('Depth Slab (ft)', 48, y);
+        doc.text('Feet', 260, y, { align: 'right' });
+        doc.text('Rate (Rs.)', 390, y, { align: 'right' });
+        doc.text('Amount (Rs.)', 545, y, { align: 'right' });
+        y += 18;
+
+        doc.setFont('helvetica', 'normal');
+        let productSum = 0;
+        let totalFeet = 0;
+        SLABS.forEach((s, idx) => {
+          const feet = Number($(`[data-slab-feet="${idx}"]`)?.value || 0);
+          const rate = Number($(`[data-slab-rate="${idx}"]`)?.value || 0);
+          const amt = Number($(`[data-slab-amount="${idx}"]`)?.value || 0);
+          if (rate === 0 && amt === 0) return;
+          totalFeet += feet;
+          productSum += amt;
+          doc.text(s.label, 48, y);
+          doc.text(String(feet), 260, y, { align: 'right' });
+          doc.text(String(rate), 390, y, { align: 'right' });
+          doc.text(amt.toLocaleString('en-IN'), 545, y, { align: 'right' });
+          y += 18;
+        });
+
+        const transport = Number(transportInput.value || 0);
+        const padi = Number(padiInput.value || 0);
+        const grand = Number(grandInput.value || 0);
+
+        y += 8;
+        doc.line(40, y, 555, y);
+        y += 20;
+
+        doc.text(`Total Feet: ${totalFeet} ft`, 320, y);
+        y += 18;
+        doc.text(`Total Product Sum:`, 320, y);
+        doc.text(`Rs. ${productSum.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
+        y += 18;
+        doc.text(`Transport:`, 320, y);
+        doc.text(`Rs. ${transport.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
+        y += 18;
+        doc.text(`Padi:`, 320, y);
+        doc.text(`Rs. ${padi.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
+        y += 22;
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.text(`Grand Total:`, 320, y);
+        doc.text(`Rs. ${grand.toLocaleString('en-IN')}`, 545, y, { align: 'right' });
+
+        const fileName = `DSB-Borewells-${kind.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${dateVal}.pdf`;
+        const pdfBlob = doc.output('blob');
+        const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });
+
+        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+          await navigator.share({
+            title: `DSB Borewells ${kind}`,
+            text: `DSB Borewells ${kind} - Grand Total: Rs. ${grand.toLocaleString('en-IN')}`,
+            files: [pdfFile]
+          });
+        } else {
+          doc.save(fileName);
+        }
+        showToast('PDF generated!');
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.warn('PDF generation/share fallback to print:', err);
+        window.print();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    renderSlabs();
+    recalculateBill(false);
+  }
+
+  /* -------------------------------------------------------------------
      INITIALIZATION
      ------------------------------------------------------------------- */
   function init() {
@@ -5840,6 +6120,7 @@
     loadData();
     syncBranding();
     bindEvents();
+    initPortalAndQuotation();
     initHelpBot();
     initAdminAccess();
     initUserSubmitDoc();
