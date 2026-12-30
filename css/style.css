@@ -4493,3 +4493,82 @@ body.role-user [data-admin-only] {
   color: var(--text-secondary);
   white-space: nowrap;
 }
+
+.topbar-company-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.admin-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-2);
+  align-items: center;
+}
+
+.admin-inline-form input {
+  flex: 1 1 150px;
+  min-width: 130px;
+}
+
+.admin-inline-form .admin-code-input {
+  flex: 0 1 120px;
+  min-width: 100px;
+}
+
+@media (max-width: 768px) {
+  .topbar-company-controls {
+    gap: 6px;
+  }
+  #admin-company-filter {
+    max-width: 140px;
+    min-width: 0;
+  }
+  .admin-inline-form {
+    padding: 0 var(--space-2) var(--space-2);
+  }
+  .admin-inline-form > input,
+  .admin-inline-form > select,
+  .admin-inline-form > button {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  .allocate-vehicles-list {
+    max-height: 45dvh;
+  }
+}
+
+@media (max-width: 600px) {
+  #topbar-add-company-btn span {
+    display: none;
+  }
+  #topbar-add-company-btn {
+    padding: 0 10px;
+  }
+  #admin-company-filter {
+    max-width: 120px;
+  }
+  .allocate-vehicle-item {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .allocate-vehicle-type {
+    margin-left: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  #switch-portal-btn span {
+    display: none;
+  }
+  #switch-portal-btn {
+    padding: 0 10px;
+  }
+  #admin-company-filter {
+    max-width: 108px;
+    font-size: 13px;
+  }
+}

@@ -986,7 +986,8 @@
       const prev = state.selectedCompanyId || 'all';
       filterSel.innerHTML = [
         '<option value="all">All Companies</option>',
-        ...companies.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+        ...companies.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`),
+        '<option value="__add_company__">+ Add New Company…</option>'
       ].join('');
       filterSel.value = companies.some((c) => c.id === prev) ? prev : 'all';
       state.selectedCompanyId = filterSel.value;
@@ -5031,7 +5032,7 @@
                 <td>${passCell}</td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    ${mainAdmin && acc.role !== 'admin' ? `<button type="button" class="btn btn-secondary btn-sm" data-allocate-user="${escapeHtml(acc.userId)}">Allocate</button>` : ''}
+                    ${mainAdmin && acc.role !== 'admin' ? `<button type="button" class="btn btn-secondary btn-sm" data-allocate-user="${escapeHtml(acc.userId)}">Move / Allocate</button>` : ''}
                     ${mainAdmin ? `<button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>` : ''}
                     ${canRemove ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-cred-user="${escapeHtml(acc.userId)}">Remove</button>` : ''}
                     ${!mainAdmin && !canRemove ? '<span class="cell-sub">—</span>' : ''}
@@ -5829,21 +5830,11 @@
       sendForceLogout(btn.getAttribute('data-force-logout'));
     });
 
-    $('#admin-company-filter')?.addEventListener('change', (e) => {
-      state.selectedCompanyId = e.target.value || 'all';
-      syncBranding();
-      renderCurrentView();
-      refreshIcons();
-    });
-
-    $('#admin-add-company-form')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!isMainAdmin() || !state.auth || !state.auth.token) return;
-      const name = ($('#admin-new-company-name')?.value || '').trim();
-      const code = ($('#admin-new-company-code')?.value || '').trim().toUpperCase();
+    async function createNewCompany(name, code) {
+      if (!isMainAdmin() || !state.auth || !state.auth.token) return false;
       if (name.length < 2) {
         showToast('Company name must be at least 2 characters.', 'warning');
-        return;
+        return false;
       }
       try {
         const res = await fetch('/api/fleet', {
@@ -5857,16 +5848,62 @@
         const payload = await res.json();
         if (res.ok && Array.isArray(payload.companies)) {
           state.data.companies = payload.companies;
+          if (payload.company && payload.company.id) {
+            state.selectedCompanyId = payload.company.id;
+          }
           populateCompanySelects();
           renderAdminCompanies();
-          $('#admin-add-company-form').reset();
+          syncBranding();
+          renderCurrentView();
+          refreshIcons();
           showToast(`Added company "${name}"!`);
-        } else {
-          showToast((payload && payload.error) || 'Could not add company.', 'error');
+          return true;
         }
+        showToast((payload && payload.error) || 'Could not add company.', 'error');
+        return false;
       } catch (err) {
         console.warn('Add company failed:', err);
         showToast('Offline: could not add company.', 'error');
+        return false;
+      }
+    }
+
+    $('#topbar-add-company-btn')?.addEventListener('click', () => {
+      if (!isMainAdmin()) return;
+      $('#company-modal-form')?.reset();
+      openModal('company-modal');
+    });
+
+    $('#company-modal-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = ($('#modal-company-name')?.value || '').trim();
+      const code = ($('#modal-company-code')?.value || '').trim().toUpperCase();
+      if (await createNewCompany(name, code)) {
+        closeModal('company-modal');
+      }
+    });
+
+    $('#admin-company-filter')?.addEventListener('change', (e) => {
+      if (e.target.value === '__add_company__') {
+        e.target.value = state.selectedCompanyId || 'all';
+        if (isMainAdmin()) {
+          $('#company-modal-form')?.reset();
+          openModal('company-modal');
+        }
+        return;
+      }
+      state.selectedCompanyId = e.target.value || 'all';
+      syncBranding();
+      renderCurrentView();
+      refreshIcons();
+    });
+
+    $('#admin-add-company-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = ($('#admin-new-company-name')?.value || '').trim();
+      const code = ($('#admin-new-company-code')?.value || '').trim().toUpperCase();
+      if (await createNewCompany(name, code)) {
+        $('#admin-add-company-form').reset();
       }
     });
 
