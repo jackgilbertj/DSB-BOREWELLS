@@ -260,6 +260,29 @@
           </span>
         </button>
       </div>
+
+      <!-- Company Users Section (Visible ONLY to Super Admin Jack after selecting a company) -->
+      <article class="card" id="portal-company-users-section" data-main-admin-only hidden style="margin-top:16px;">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="section-icon-badge" aria-hidden="true">
+              <i data-lucide="users"></i>
+            </span>
+            <div>
+              <h2 class="card-title">Users in <span id="portal-users-company-name">Company</span></h2>
+              <p class="card-subtitle">View usernames, passwords, manage permissions, disable/enable, or remove users in this company.</p>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="count-pill" id="portal-company-users-count">0 Users</span>
+            <button type="button" class="btn btn-primary btn-sm" id="portal-quick-add-user-btn">
+              <i data-lucide="user-plus"></i>
+              <span>Add User</span>
+            </button>
+          </div>
+        </div>
+        <div id="portal-company-users-container"></div>
+      </article>
     </div>
   </main>
 
@@ -486,6 +509,7 @@
                 <li><button type="button" class="nav-subitem" data-admin-subnav="pending">Pending Documents</button></li>
                 <li><button type="button" class="nav-subitem" data-admin-subnav="template">Billing &amp; Quotation</button></li>
                 <li><button type="button" class="nav-subitem" data-admin-subnav="agent">Smart Document Agent</button></li>
+                <li data-main-admin-only><button type="button" class="nav-subitem" data-admin-subnav="archived">Archived / Deleted</button></li>
               </ul>
             </li>
           </ul>
@@ -872,6 +896,7 @@
             <button type="button" class="doc-chip-card" data-admin-tab="pending"><span class="doc-chip-label">Pending Documents</span></button>
             <button type="button" class="doc-chip-card" data-admin-tab="template"><span class="doc-chip-label">Billing &amp; Quotation</span></button>
             <button type="button" class="doc-chip-card" data-admin-tab="agent"><span class="doc-chip-label">Smart Agent</span></button>
+            <button type="button" class="doc-chip-card" data-admin-tab="archived" data-main-admin-only><span class="doc-chip-label">Archived / Deleted</span></button>
           </div>
 
           <div class="admin-access-grid">
@@ -1186,6 +1211,26 @@
                 </button>
               </div>
             </form>
+          </article>
+
+          <!-- Card 6: Archived / Deleted Audit Log (Super Admin Jack Only) -->
+          <article class="card" id="admin-archived-card" data-admin-panel="archived" data-main-admin-only>
+            <div class="card-header">
+              <div class="card-title-row">
+                <span class="section-icon-badge" aria-hidden="true">
+                  <i data-lucide="archive"></i>
+                </span>
+                <div>
+                  <h2 class="card-title">Archived / Deleted Log</h2>
+                  <p class="card-subtitle">Tracks every deleted company, vehicle, driver, or document and who deleted it.</p>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <span class="count-pill" id="admin-archived-count">0 Items</span>
+                <button type="button" class="btn btn-danger-outline btn-sm" id="clear-archive-logs-btn">Clear Log</button>
+              </div>
+            </div>
+            <div id="admin-archived-container"></div>
           </article>
         </section>
 
@@ -1649,6 +1694,12 @@
           <!-- Tab 1: Truck Information -->
           <div class="modal-tab-panel is-active" data-truck-panel="info">
             <div class="form-grid-2">
+              <div class="form-group form-span-2" id="truck-company-group" data-main-admin-only>
+                <label for="truck-company">Company <span class="req">*</span></label>
+                <select id="truck-company" class="form-control" required>
+                  <option value="">-- Select Company --</option>
+                </select>
+              </div>
               <div class="form-group">
                 <label for="truck-plate">Registration Number / Number Plate <span class="req">*</span></label>
                 <input type="text" id="truck-plate" class="form-control uppercase-input"
@@ -1669,12 +1720,6 @@
                   <option value="Compressor Truck">Compressor Truck</option>
                   <option value="Car">Car</option>
                   <option value="Bike">Bike</option>
-                </select>
-              </div>
-              <div class="form-group" id="truck-company-group" data-main-admin-only>
-                <label for="truck-company">Company</label>
-                <select id="truck-company" class="form-control">
-                  <option value="comp_dsb">DSB Borewells</option>
                 </select>
               </div>
               <div class="form-group form-span-2">

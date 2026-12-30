@@ -4,6 +4,7 @@ const BLOB_PATH = 'dsb-fleet-data.json';
 const LOGIN_LOGS_PATH = 'dsb-login-logs.json';
 const AUTH_CONFIG_PATH = 'dsb-auth-config.json';
 const PENDING_REQUESTS_PATH = 'dsb-pending-requests.json';
+const ARCHIVE_LOGS_PATH = 'dsb-archive-logs.json';
 
 const DEFAULT_COMPANY_ID = 'comp_dsb';
 const DEFAULT_COMPANY = { id: DEFAULT_COMPANY_ID, name: 'DSB Borewells', code: 'DSB', disabled: false };
@@ -82,7 +83,8 @@ function normalizeUserRecord(v) {
     role,
     companyId,
     allocatedVehicleIds,
-    permissions
+    permissions,
+    disabled: isSuper ? false : Boolean(v.disabled)
   };
 }
 
@@ -281,14 +283,33 @@ export default async function handler(req, res) {
         companyId: info.companyId || null,
         allocatedVehicleIds: info.allocatedVehicleIds || [],
         permissions: info.permissions || normalizePermissions(null, info.role),
+        disabled: Boolean(info.disabled),
         password: role === 'admin' ? info.password : '••••••••'
       }));
   }
 
   const currentAccount = authConfig.users[auth.userId];
+  if (!isMainAdmin && currentAccount && currentAccount.disabled) {
+    return res.status(403).json({ error: 'Your user account is disabled. Please contact Super Admin (Jack).' });
+  }
   const userCompanyId = currentAccount ? currentAccount.companyId : DEFAULT_COMPANY_ID;
   const userAllocatedIds = new Set((currentAccount && currentAccount.allocatedVehicleIds) || []);
   const userPermissions = (currentAccount && currentAccount.permissions) || normalizePermissions(null, auth.role);
+
+  async function appendArchiveLog(entry) {
+    const existing = (await readJsonBlob(ARCHIVE_LOGS_PATH)) || [];
+    const list = Array.isArray(existing) ? existing : [];
+    const item = {
+      id: `arc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      deletedAt: Date.now(),
+      deletedBy: auth.userId,
+      role: auth.role,
+      ...entry
+    };
+    const updated = [item, ...list].slice(0, 200);
+    await writeJsonBlob(ARCHIVE_LOGS_PATH, updated);
+    return updated;
+  }
 
   if (req.method === 'GET') {
     try {
@@ -347,10 +368,12 @@ export default async function handler(req, res) {
       let scopedExtras = {};
 
       if (isMainAdmin) {
+        const archiveLogs = (await readJsonBlob(ARCHIVE_LOGS_PATH)) || [];
         scopedExtras = {
           loginLogs: loginLogs || [],
           pendingRequests: Array.isArray(allRequests) ? allRequests : [],
-          accounts: formatAccountsFor(auth.role)
+          accounts: formatAccountsFor(auth.role),
+          archiveLogs: Array.isArray(archiveLogs) ? archiveLogs : []
         };
       } else {
         const myCompany = migrated.companies.find((c) => c.id === userCompanyId) || DEFAULT_COMPANY;
@@ -495,6 +518,65 @@ export default async function handler(req, res) {
           revokedBefore: authConfig.revokedBefore
         });
         return res.status(200).json({ ok: true });
+      }
+
+      if (action === 'logArchive') {
+        const entry = body.entry && typeof body.entry === 'object' ? body.entry : null;
+        if (!entry || !entry.label) {
+          return res.status(400).json({ error: 'Invalid archive entry' });
+        }
+        const archiveLogs = await appendArchiveLog({
+          entityType: entry.entityType || 'document',
+          companyId: isMainAdmin ? (entry.companyId || DEFAULT_COMPANY_ID) : userCompanyId,
+          companyName: entry.companyName || '',
+          label: String(entry.label).slice(0, 160),
+          details: String(entry.details || '').slice(0, 300)
+        });
+        return res.status(200).json({ ok: true, archiveLogs: isMainAdmin ? archiveLogs : undefined });
+      }
+
+      if (action === 'clearArchiveLogs') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can clear archive logs' });
+        }
+        await writeJsonBlob(ARCHIVE_LOGS_PATH, []);
+        return res.status(200).json({ ok: true, archiveLogs: [] });
+      }
+
+      if (action === 'toggleUserStatus') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can enable or disable users' });
+        }
+        const targetUserId = body.targetUserId;
+        const targetUser = authConfig.users[targetUserId];
+        if (!targetUser || targetUser.role === 'admin') {
+          return res.status(400).json({ error: 'Valid non-admin user required' });
+        }
+        const disabled = Boolean(body.disabled);
+        const nextUsers = {
+          ...authConfig.users,
+          [targetUserId]: { ...targetUser, disabled }
+        };
+        const nextRevoked = disabled
+          ? { ...authConfig.revokedBefore, [targetUserId]: Date.now() }
+          : authConfig.revokedBefore;
+        await writeJsonBlob(AUTH_CONFIG_PATH, {
+          users: nextUsers,
+          deletedUsers: authConfig.deletedUsers,
+          revokedBefore: nextRevoked
+        });
+        return res.status(200).json({
+          ok: true,
+          accounts: Object.entries(nextUsers).map(([id, info]) => ({
+            userId: id,
+            role: info.role,
+            companyId: info.companyId || null,
+            allocatedVehicleIds: info.allocatedVehicleIds || [],
+            permissions: info.permissions || normalizePermissions(null, info.role),
+            disabled: Boolean(info.disabled),
+            password: info.password
+          }))
+        });
       }
 
       if (action === 'saveCompanyBillTemplate') {
@@ -766,6 +848,7 @@ export default async function handler(req, res) {
         }
         const stored = await readJsonBlob(BLOB_PATH);
         const { data: migrated } = migrateFleetData(stored ? stored.data : {});
+        const delCompanyObj = migrated.companies.find((c) => c.id === companyId);
         const nextCompanies = migrated.companies.filter((c) => c.id !== companyId);
         const nextTrucks = migrated.trucks.filter((t) => t.companyId !== companyId);
         const nextDrivers = migrated.drivers.filter((d) => d.companyId !== companyId);
@@ -806,18 +889,27 @@ export default async function handler(req, res) {
           updatedBy: auth.userId,
           data: nextData
         });
+        const archiveLogs = await appendArchiveLog({
+          entityType: 'company',
+          companyId,
+          companyName: delCompanyObj ? delCompanyObj.name : companyId,
+          label: delCompanyObj ? delCompanyObj.name : companyId,
+          details: `Deleted company (${migrated.trucks.length - nextTrucks.length} vehicles, ${removedUserIds.length} users)`
+        });
         return res.status(200).json({
           ok: true,
           updatedAt: nowTs,
           companies: nextCompanies,
           trucks: nextTrucks,
           drivers: nextDrivers,
+          archiveLogs,
           accounts: Object.entries(nextUsers).map(([id, info]) => ({
             userId: id,
             role: info.role,
             companyId: info.companyId || null,
             allocatedVehicleIds: info.allocatedVehicleIds || [],
             permissions: info.permissions || normalizePermissions(null, info.role),
+            disabled: Boolean(info.disabled),
             password: info.password
           }))
         });

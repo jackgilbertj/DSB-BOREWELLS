@@ -57,6 +57,7 @@
     accounts: [],
     pendingRequests: [],
     myRequests: [],
+    archiveLogs: [],
     cloudUpdatedAt: 0,
     currentView: 'dashboard',
     viewHistory: [],
@@ -895,6 +896,13 @@
         if (state.currentView === 'admin-access') {
           renderAdminCreds();
         }
+        renderPortalCompanies();
+      }
+      if (payload && Array.isArray(payload.archiveLogs)) {
+        state.archiveLogs = payload.archiveLogs;
+        if (state.currentView === 'admin-access') {
+          renderAdminArchived();
+        }
       }
       if (payload && Array.isArray(payload.pendingRequests)) {
         state.pendingRequests = payload.pendingRequests;
@@ -1064,13 +1072,16 @@
       const el = $(selId);
       if (!el) return;
       const prev = el.value;
-      el.innerHTML = companies
+      const placeholder = selId === '#truck-company' ? '<option value="">-- Select Company --</option>' : '';
+      el.innerHTML = placeholder + companies
         .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
         .join('');
       if (prev && companies.some((c) => c.id === prev)) {
         el.value = prev;
-      } else if (companies.length > 0) {
+      } else if (selId !== '#truck-company' && companies.length > 0) {
         el.value = companies[0].id;
+      } else if (selId === '#truck-company') {
+        el.value = '';
       }
     });
   }
@@ -3019,9 +3030,8 @@
       $('#truck-save-btn').innerHTML = `<i data-lucide="check"></i><span>Save Truck</span>`;
       $('#truck-id').value = '';
       if ($('#truck-company')) {
-        $('#truck-company').value = (state.selectedCompanyId && state.selectedCompanyId !== 'all')
-          ? state.selectedCompanyId
-          : 'comp_dsb';
+        const pre = state.selectedCompanyId && state.selectedCompanyId !== 'all' ? state.selectedCompanyId : '';
+        $('#truck-company').value = pre;
       }
       state.tempTruckDocs = createStandardDocs();
     }
@@ -3041,6 +3051,16 @@
     const id = $('#truck-id').value;
     const plate = $('#truck-plate').value.trim().toUpperCase();
     const name = $('#truck-name').value.trim();
+    const selectedComp = isMainAdmin()
+      ? ($('#truck-company')?.value || '').trim()
+      : ((state.auth && state.auth.companyId) || 'comp_dsb');
+
+    if (isMainAdmin() && !selectedComp) {
+      setTruckModalTab('info');
+      errText.textContent = 'Please select the Company for this vehicle.';
+      errBox.hidden = false;
+      return;
+    }
 
     if (!plate || !name) {
       setTruckModalTab('info');
@@ -3075,7 +3095,7 @@
 
     const payload = {
       id: id || uid('trk'),
-      companyId: ($('#truck-company')?.value || (id ? getTruckById(id)?.companyId : null) || 'comp_dsb'),
+      companyId: selectedComp || (id ? getTruckById(id)?.companyId : null) || 'comp_dsb',
       plate,
       name,
       model: $('#truck-model').value.trim(),
@@ -3157,6 +3177,27 @@
     openModal('move-category-modal');
   }
 
+  async function sendArchiveLog(entry) {
+    if (!state.auth || !state.auth.token) return;
+    try {
+      const res = await fetch('/api/fleet', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Basic ${state.auth.token}`
+        },
+        body: JSON.stringify({ action: 'logArchive', entry })
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        if (Array.isArray(payload.archiveLogs)) {
+          state.archiveLogs = payload.archiveLogs;
+          if (state.currentView === 'admin-access') renderAdminArchived();
+        }
+      }
+    } catch {}
+  }
+
   function deleteTruck(truckId) {
     const truck = getTruckById(truckId);
     if (!truck) return;
@@ -3167,11 +3208,19 @@
       confirmText: 'Delete Truck',
       isDanger: true,
       onConfirm: () => {
+        const compName = getCompanyById(truck.companyId || 'comp_dsb').name;
         state.data.trucks = state.data.trucks.filter((t) => t.id !== truckId);
         state.data.drivers.forEach((d) => {
           if (d.assignedTruckId === truckId) d.assignedTruckId = '';
         });
         saveData();
+        sendArchiveLog({
+          entityType: 'vehicle',
+          companyId: truck.companyId || 'comp_dsb',
+          companyName: compName,
+          label: `${truck.plate} (${truck.name})`,
+          details: `Deleted ${truck.type || 'Vehicle'} and ${(truck.documents || []).length} documents`
+        });
         showToast(`Deleted truck ${truck.plate}.`, 'info');
         if (state.currentView === 'truck-profile' && state.selectedTruckId === truckId) {
           navigateTo('trucks');
@@ -3283,6 +3332,13 @@
       onConfirm: () => {
         state.data.drivers = state.data.drivers.filter((d) => d.id !== driverId);
         saveData();
+        sendArchiveLog({
+          entityType: 'driver',
+          companyId: driver.companyId || 'comp_dsb',
+          companyName: getCompanyById(driver.companyId || 'comp_dsb').name,
+          label: driver.name,
+          details: `Deleted driver (${driver.licenceNumber || 'No licence no.'})`
+        });
         showToast(`Deleted driver ${driver.name}.`, 'info');
         if (state.currentView === 'driver-profile' && state.selectedDriverId === driverId) {
           navigateTo('drivers');
@@ -3518,10 +3574,12 @@
     const cardsGrid = $('#portal-cards-grid');
     if (!stage || !selectedBar || !cardsGrid) return;
 
+    const usersSection = $('#portal-company-users-section');
     if (!isMainAdmin()) {
       stage.hidden = true;
       selectedBar.hidden = true;
       cardsGrid.hidden = false;
+      if (usersSection) usersSection.hidden = true;
       return;
     }
 
@@ -3537,11 +3595,30 @@
       stage.hidden = true;
       selectedBar.hidden = false;
       cardsGrid.hidden = false;
+      const selComp = getCompanyById(state.portalCompanyId);
       if ($('#portal-selected-company-name')) {
-        $('#portal-selected-company-name').textContent = getCompanyById(state.portalCompanyId).name;
+        $('#portal-selected-company-name').textContent = selComp.name;
+      }
+      if (usersSection) {
+        usersSection.hidden = false;
+        if ($('#portal-users-company-name')) $('#portal-users-company-name').textContent = selComp.name;
+        const companyUsers = (state.accounts || []).filter(
+          (a) => a.role !== 'admin' && (a.companyId || 'comp_dsb') === state.portalCompanyId
+        );
+        if ($('#portal-company-users-count')) {
+          $('#portal-company-users-count').textContent = `${companyUsers.length} ${companyUsers.length === 1 ? 'User' : 'Users'}`;
+        }
+        const uContainer = $('#portal-company-users-container');
+        if (uContainer) {
+          uContainer.innerHTML = companyUsers.length
+            ? buildUsersTableHtml(companyUsers, 'portal')
+            : `<div class="cell-sub" style="padding:16px 24px;">No users assigned to ${escapeHtml(selComp.name)} yet. Click "Add User" to create one.</div>`;
+        }
       }
       return;
     }
+
+    if (usersSection) usersSection.hidden = true;
 
     stage.hidden = false;
     selectedBar.hidden = true;
@@ -3731,6 +3808,9 @@
           }
           if (Array.isArray(payload.accounts)) {
             state.accounts = payload.accounts;
+          }
+          if (Array.isArray(payload.archiveLogs)) {
+            state.archiveLogs = payload.archiveLogs;
           }
           if (Array.isArray(payload.pendingRequests)) {
             state.pendingRequests = payload.pendingRequests;
@@ -5290,37 +5370,9 @@
     openModal('user-permissions-modal');
   }
 
-  function renderAdminCreds() {
-    const container = $('#admin-login-creds-container');
-    const countBadge = $('#admin-creds-count');
-    if (!container) return;
-
-    const accounts =
-      state.accounts && state.accounts.length > 0
-        ? state.accounts
-        : Object.entries(AUTH_ACCOUNTS).map(([id, info]) => ({
-            userId: id,
-            role: info.role,
-            companyId: info.role === 'admin' ? null : 'comp_dsb',
-            allocatedVehicleIds: [],
-            permissions: {},
-            password: info.password
-          }));
-
-    const userCount = accounts.filter((a) => a.role === 'user').length;
-    if (countBadge) {
-      countBadge.textContent = `${accounts.length} Accounts (${userCount} Users)`;
-    }
-
-    const roleSelect = $('#admin-new-userrole');
-    if (roleSelect) {
-      const subOpt = roleSelect.querySelector('option[value="subadmin"]');
-      if (subOpt) subOpt.hidden = !isMainAdmin();
-      if (!isMainAdmin()) roleSelect.value = 'user';
-    }
-
+  function buildUsersTableHtml(accountsList, inputPrefix = 'cred') {
     const mainAdmin = isMainAdmin();
-    container.innerHTML = `<div class="table-wrap">
+    return `<div class="table-wrap">
       <table class="data-table">
         <thead>
           <tr>
@@ -5334,14 +5386,18 @@
           </tr>
         </thead>
         <tbody>
-          ${accounts
+          ${accountsList
             .map((acc) => {
+              const isUserDisabled = Boolean(acc.disabled);
               const roleBadge =
                 acc.role === 'admin'
                   ? `<span class="status-badge status-valid"><span class="status-dot"></span>Super Admin (Jack)</span>`
                   : acc.role === 'subadmin'
                     ? `<span class="status-badge status-info"><span class="status-dot"></span>Sub-Admin (Owner)</span>`
                     : `<span class="status-badge status-warning"><span class="status-dot"></span>User (Worker)</span>`;
+              const statusPill = isUserDisabled
+                ? ` <span class="status-badge status-expired"><span class="status-dot"></span>Disabled</span>`
+                : '';
               const compLabel =
                 acc.role === 'admin'
                   ? '<span class="company-badge">All Companies</span>'
@@ -5362,11 +5418,11 @@
                   ? '<span class="company-badge">Full Access</span>'
                   : `<span class="company-badge">${enabledPerms}/${PERMISSION_DEFS.length} Enabled</span>`;
               const passCell = mainAdmin
-                ? `<input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:130px;max-width:190px;">`
+                ? `<input type="text" class="form-control form-control-sm" data-cred-input="${escapeHtml(inputPrefix + ':' + acc.userId)}" value="${escapeHtml(acc.password)}" style="min-width:120px;max-width:170px;">`
                 : `<span class="cell-sub">••••••••</span>`;
               const canRemove = mainAdmin && acc.userId !== 'jack' && acc.userId !== (state.auth && state.auth.userId);
               return `<tr>
-                <td><strong>${escapeHtml(acc.userId)}</strong></td>
+                <td><strong>${escapeHtml(acc.userId)}</strong>${statusPill}</td>
                 <td>${roleBadge}</td>
                 <td>${compLabel}</td>
                 <td>${allocCell}</td>
@@ -5376,11 +5432,95 @@
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     ${mainAdmin && acc.role !== 'admin' ? `<button type="button" class="btn btn-secondary btn-sm" data-edit-permissions="${escapeHtml(acc.userId)}">Permissions</button>` : ''}
                     ${mainAdmin && acc.role !== 'admin' ? `<button type="button" class="btn btn-secondary btn-sm" data-allocate-user="${escapeHtml(acc.userId)}">Move / Allocate</button>` : ''}
-                    ${mainAdmin ? `<button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}">Save Password</button>` : ''}
+                    ${mainAdmin ? `<button type="button" class="btn btn-primary btn-sm" data-save-cred-pass="${escapeHtml(acc.userId)}" data-cred-prefix="${escapeHtml(inputPrefix)}">Save Password</button>` : ''}
+                    ${mainAdmin && acc.role !== 'admin' ? `<button type="button" class="btn ${isUserDisabled ? 'btn-primary' : 'btn-danger-outline'} btn-sm" data-toggle-user="${escapeHtml(acc.userId)}" data-next-disabled="${!isUserDisabled}">${isUserDisabled ? 'Enable' : 'Disable'}</button>` : ''}
                     ${canRemove ? `<button type="button" class="btn btn-danger-outline btn-sm" data-delete-cred-user="${escapeHtml(acc.userId)}">Remove</button>` : ''}
                     ${!mainAdmin && !canRemove ? '<span class="cell-sub">—</span>' : ''}
                   </div>
                 </td>
+              </tr>`;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  function renderAdminCreds() {
+    const container = $('#admin-login-creds-container');
+    const countBadge = $('#admin-creds-count');
+    if (!container) return;
+
+    const accounts =
+      state.accounts && state.accounts.length > 0
+        ? state.accounts
+        : Object.entries(AUTH_ACCOUNTS).map(([id, info]) => ({
+            userId: id,
+            role: info.role,
+            companyId: info.role === 'admin' ? null : 'comp_dsb',
+            allocatedVehicleIds: [],
+            permissions: {},
+            disabled: false,
+            password: info.password
+          }));
+
+    const userCount = accounts.filter((a) => a.role === 'user').length;
+    if (countBadge) {
+      countBadge.textContent = `${accounts.length} Accounts (${userCount} Users)`;
+    }
+
+    const roleSelect = $('#admin-new-userrole');
+    if (roleSelect) {
+      const subOpt = roleSelect.querySelector('option[value="subadmin"]');
+      if (subOpt) subOpt.hidden = !isMainAdmin();
+      if (!isMainAdmin()) roleSelect.value = 'user';
+    }
+
+    container.innerHTML = buildUsersTableHtml(accounts, 'cred');
+  }
+
+  function renderAdminArchived() {
+    const container = $('#admin-archived-container');
+    const countBadge = $('#admin-archived-count');
+    if (!container) return;
+    const logs = state.archiveLogs || [];
+    if (countBadge) {
+      countBadge.textContent = `${logs.length} ${logs.length === 1 ? 'Item' : 'Items'}`;
+    }
+    if (logs.length === 0) {
+      container.innerHTML = renderEmptyState({
+        icon: 'archive',
+        title: 'No deleted items archived yet',
+        desc: 'Whenever a company, vehicle, driver, or document is deleted, a permanent audit record appears here for Super Admin.'
+      });
+      return;
+    }
+    container.innerHTML = `<div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Deleted Item</th>
+            <th>Company</th>
+            <th>Deleted By</th>
+            <th>Date &amp; Time</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${logs
+            .map((item) => {
+              const dt = new Date(item.deletedAt || Date.now()).toLocaleString('en-IN', {
+                dateStyle: 'medium',
+                timeStyle: 'short'
+              });
+              return `<tr>
+                <td><span class="company-badge">${escapeHtml((item.entityType || 'item').toUpperCase())}</span></td>
+                <td><strong>${escapeHtml(item.label || '—')}</strong></td>
+                <td>${escapeHtml(item.companyName || '—')}</td>
+                <td><strong>${escapeHtml(item.deletedBy || '—')}</strong></td>
+                <td>${escapeHtml(dt)}</td>
+                <td><span class="cell-sub">${escapeHtml(item.details || '—')}</span></td>
               </tr>`;
             })
             .join('')}
@@ -5539,6 +5679,7 @@
       renderAdminLoginLogs();
       renderAdminCreds();
       renderAdminPendingRequests();
+      if (isMainAdmin()) renderAdminArchived();
       populateAgentVehicleSelect();
       toggleAgentFormFields();
     }
@@ -6534,6 +6675,7 @@
           state.accounts = payload.accounts;
           renderAdminCreds();
           renderAdminCompanies();
+          renderPortalCompanies();
           closeModal('allocate-vehicles-modal');
           showToast(`Updated allocation for "${targetUserId}" (${allocatedVehicleIds.length} vehicles).`);
         } else {
@@ -6545,7 +6687,45 @@
       }
     });
 
-    $('#admin-login-creds-container')?.addEventListener('click', async (e) => {
+    $('#portal-quick-add-user-btn')?.addEventListener('click', () => {
+      if (!isMainAdmin()) return;
+      const targetCid = state.portalCompanyId || 'comp_dsb';
+      state.adminAccessTab = 'creds';
+      navigateTo('admin-access');
+      setTimeout(() => {
+        if ($('#admin-new-usercompany')) $('#admin-new-usercompany').value = targetCid;
+        $('#admin-new-userid')?.focus();
+      }, 80);
+    });
+
+    $('#clear-archive-logs-btn')?.addEventListener('click', () => {
+      if (!isMainAdmin() || !state.auth || !state.auth.token) return;
+      openConfirm({
+        title: 'Clear Archived Log?',
+        message: 'This will clear the audit log of deleted items.',
+        confirmText: 'Clear Log',
+        isDanger: true,
+        onConfirm: async () => {
+          try {
+            const res = await fetch('/api/fleet', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Basic ${state.auth.token}`
+              },
+              body: JSON.stringify({ action: 'clearArchiveLogs' })
+            });
+            if (res.ok) {
+              state.archiveLogs = [];
+              renderAdminArchived();
+              showToast('Archived log cleared.', 'info');
+            }
+          } catch {}
+        }
+      });
+    });
+
+    async function handleUsersTableClick(e) {
       const permBtn = e.target.closest('[data-edit-permissions]');
       if (permBtn && isMainAdmin()) {
         openUserPermissionsModal(permBtn.getAttribute('data-edit-permissions'));
@@ -6558,8 +6738,39 @@
         return;
       }
 
+      const toggleUserBtn = e.target.closest('[data-toggle-user]');
+      if (toggleUserBtn && isMainAdmin() && state.auth && state.auth.token) {
+        const targetUserId = toggleUserBtn.getAttribute('data-toggle-user');
+        const disabled = toggleUserBtn.getAttribute('data-next-disabled') === 'true';
+        try {
+          const res = await fetch('/api/fleet', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Basic ${state.auth.token}`
+            },
+            body: JSON.stringify({ action: 'toggleUserStatus', targetUserId, disabled })
+          });
+          const payload = await res.json();
+          if (res.ok && Array.isArray(payload.accounts)) {
+            state.accounts = payload.accounts;
+            renderAdminCreds();
+            renderPortalCompanies();
+            showToast(
+              disabled ? `Disabled user "${targetUserId}".` : `Enabled user "${targetUserId}"!`,
+              disabled ? 'warning' : 'success'
+            );
+          } else {
+            showToast((payload && payload.error) || 'Could not update user status.', 'error');
+          }
+        } catch (err) {
+          console.warn('Toggle user failed:', err);
+        }
+        return;
+      }
+
       const delBtn = e.target.closest('[data-delete-cred-user]');
-      if (delBtn && isAdmin() && state.auth && state.auth.token) {
+      if (delBtn && isMainAdmin() && state.auth && state.auth.token) {
         const targetUserId = delBtn.getAttribute('data-delete-cred-user');
         try {
           const res = await fetch('/api/fleet', {
@@ -6574,6 +6785,8 @@
           if (res.ok && Array.isArray(payload.accounts)) {
             state.accounts = payload.accounts;
             renderAdminCreds();
+            renderAdminCompanies();
+            renderPortalCompanies();
             showToast(`Removed user "${targetUserId}".`, 'info');
           } else {
             showToast((payload && payload.error) || 'Could not remove user.', 'error');
@@ -6587,7 +6800,8 @@
       const btn = e.target.closest('[data-save-cred-pass]');
       if (!btn || !isMainAdmin() || !state.auth || !state.auth.token) return;
       const targetUserId = btn.getAttribute('data-save-cred-pass');
-      const inputEl = $(`[data-cred-input="${targetUserId}"]`);
+      const prefix = btn.getAttribute('data-cred-prefix') || 'cred';
+      const inputEl = $(`[data-cred-input="${prefix}:${targetUserId}"]`) || $(`[data-cred-input="${targetUserId}"]`);
       const newPassword = (inputEl ? inputEl.value : '').trim();
       if (newPassword.length < 3) {
         showToast('Password must be at least 3 characters.', 'warning');
@@ -6607,6 +6821,9 @@
           if (Array.isArray(payload.accounts)) {
             state.accounts = payload.accounts;
           }
+          if (Array.isArray(payload.archiveLogs)) {
+            state.archiveLogs = payload.archiveLogs;
+          }
           if (Array.isArray(payload.pendingRequests)) {
             state.pendingRequests = payload.pendingRequests;
           }
@@ -6619,6 +6836,7 @@
             setAuthenticated({ ...state.auth, token: newToken }, remember);
           }
           renderAdminCreds();
+          renderPortalCompanies();
           showToast(`Updated password for "${targetUserId}" live!`);
         } else {
           showToast('Failed to update password.', 'error');
@@ -6627,7 +6845,10 @@
         console.warn('Update password failed:', err);
         showToast('Offline: could not update password.', 'error');
       }
-    });
+    }
+
+    $('#admin-login-creds-container')?.addEventListener('click', handleUsersTableClick);
+    $('#portal-company-users-container')?.addEventListener('click', handleUsersTableClick);
 
     $('#admin-pending-requests-container')?.addEventListener('click', async (e) => {
       if (!isAdmin() || !state.auth || !state.auth.token) return;
@@ -6997,10 +7218,11 @@
     async function deleteCompanyById(companyId) {
       if (!isMainAdmin() || !state.auth || !state.auth.token) return;
       const compName = getCompanyById(companyId).name;
-      openConfirmModal({
+      openConfirm({
         title: `Delete "${compName}"?`,
         message: `This will permanently delete "${compName}" along with its vehicles, drivers, and company user accounts. This cannot be undone.`,
         confirmText: 'Delete Company',
+        isDanger: true,
         onConfirm: async () => {
           try {
             const res = await fetch('/api/fleet', {
@@ -7018,6 +7240,7 @@
               if (Array.isArray(payload.trucks)) state.data.trucks = payload.trucks;
               if (Array.isArray(payload.drivers)) state.data.drivers = payload.drivers;
               if (Array.isArray(payload.accounts)) state.accounts = payload.accounts;
+              if (Array.isArray(payload.archiveLogs)) state.archiveLogs = payload.archiveLogs;
               if (state.selectedCompanyId === companyId) state.selectedCompanyId = 'all';
               if (state.portalCompanyId === companyId) state.portalCompanyId = null;
               populateCompanySelects();
@@ -7025,6 +7248,7 @@
               renderCompaniesHub();
               renderPortalCompanies();
               renderAdminCreds();
+              renderAdminArchived();
               updateSidebarCounters();
               syncBranding();
               refreshIcons();
