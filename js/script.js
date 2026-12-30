@@ -6015,7 +6015,7 @@
         doc.text('DSB BOREWELLS', 40, y);
         doc.setFontSize(10);
         doc.setFont('helvetica', 'normal');
-        doc.text('KRISHNAGIRI · QUALITY · DEPTH · TRUST', 40, y + 16);
+        doc.text('KRISHNAGIRI', 40, y + 16);
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(14);
