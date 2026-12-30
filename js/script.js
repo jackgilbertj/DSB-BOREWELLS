@@ -4286,7 +4286,6 @@
       const editTruckBtn = target.closest('[data-edit-truck]');
       if (editTruckBtn) {
         e.stopPropagation();
-        if (!isAdmin()) {
         if (!isMainAdmin() && !getUserPerm('addVehicles')) {
           showToast('Add/Edit Vehicles access is disabled for your account.', 'warning');
           return;
