@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { get, put } from '@vercel/blob';
 
 const BLOB_PATH = 'dsb-fleet-data.json';
@@ -182,6 +183,43 @@ function migrateFleetData(rawData) {
   };
 }
 
+const AUTH_FAIL_WINDOW_MS = 10 * 60 * 1000;
+const AUTH_MAX_FAILS = 15;
+const authFailures = new Map();
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function isRateLimited(ip) {
+  const rec = authFailures.get(ip);
+  if (!rec) return false;
+  if (Date.now() - rec.firstAt > AUTH_FAIL_WINDOW_MS) {
+    authFailures.delete(ip);
+    return false;
+  }
+  return rec.count >= AUTH_MAX_FAILS;
+}
+
+function recordAuthFailure(ip) {
+  const now = Date.now();
+  const rec = authFailures.get(ip);
+  if (!rec || now - rec.firstAt > AUTH_FAIL_WINDOW_MS) {
+    authFailures.set(ip, { count: 1, firstAt: now });
+  } else {
+    rec.count += 1;
+  }
+}
+
+function timingSafeEqualStr(a, b) {
+  const bufA = Buffer.from(String(a), 'utf8');
+  const bufB = Buffer.from(String(b), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function parseBasicAuth(req, usersMap) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Basic ')) return null;
@@ -191,8 +229,9 @@ function parseBasicAuth(req, usersMap) {
     if (sep === -1) return null;
     const userId = decoded.slice(0, sep);
     const password = decoded.slice(sep + 1);
+    if (!Object.prototype.hasOwnProperty.call(usersMap, userId)) return null;
     const account = usersMap[userId];
-    if (!account || account.password !== password) return null;
+    if (!account || !timingSafeEqualStr(account.password, password)) return null;
     return { userId, role: account.role };
   } catch {
     return null;
@@ -249,16 +288,26 @@ async function recordLoginEvent(auth, req) {
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     return res.status(503).json({ error: 'Cloud storage not configured' });
   }
 
+  const clientIp = getClientIp(req);
+  if (isRateLimited(clientIp)) {
+    return res.status(429).json({ error: 'Too many failed login attempts. Please wait 10 minutes.' });
+  }
+
   const authConfig = await getAuthConfig();
   const auth = parseBasicAuth(req, authConfig.users);
   if (!auth) {
+    recordAuthFailure(clientIp);
     return res.status(401).json({ error: 'Invalid credentials' });
   }
+  authFailures.delete(clientIp);
 
   const isLoginEvent = req.method === 'GET' && req.query && req.query.login === '1';
   const isAdminOrSub = auth.role === 'admin' || auth.role === 'subadmin';
@@ -764,6 +813,13 @@ export default async function handler(req, res) {
         const decision = body.decision === 'approved' ? 'approved' : 'rejected';
         const existing = (await readJsonBlob(PENDING_REQUESTS_PATH)) || [];
         const list = Array.isArray(existing) ? existing : [];
+        const targetReq = list.find((r) => r.id === requestId);
+        if (targetReq && targetReq.docType === 'delete_request' && !isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can approve or reject delete requests' });
+        }
+        if (targetReq && !isMainAdmin && (targetReq.companyId || DEFAULT_COMPANY_ID) !== userCompanyId) {
+          return res.status(403).json({ error: 'Cannot review requests from another company' });
+        }
         const updated = list.map((r) =>
           r.id === requestId
             ? { ...r, status: decision, reviewedBy: auth.userId, reviewedAt: Date.now(), attachment: null }
@@ -774,6 +830,9 @@ export default async function handler(req, res) {
       }
 
       if (action === 'forceLogout') {
+        if (!isMainAdmin) {
+          return res.status(403).json({ error: 'Only Super Admin (Jack) can force-logout users' });
+        }
         const targetUserId = body.targetUserId || 'all';
         const nextConfig = {
           users: authConfig.users,
