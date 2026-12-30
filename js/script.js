@@ -1071,16 +1071,18 @@
   }
 
   function syncBranding() {
-    let name = (state.data.companyName || 'DSB BOREWELLS').trim();
+    let name = 'DSB';
     if (isMainAdmin() && state.selectedCompanyId && state.selectedCompanyId !== 'all') {
       name = getCompanyById(state.selectedCompanyId).name;
+    } else if (!isMainAdmin() && state.data.companyName) {
+      name = state.data.companyName.trim();
     }
     $$('[data-brand-name]').forEach((el) => {
       el.textContent = name;
     });
     const input = $('#settings-company-name');
-    if (input) input.value = name;
-    document.title = `${name} — Vehicle & Driver Management System`;
+    if (input) input.value = (state.data.companyName || 'DSB BOREWELLS').trim();
+    document.title = `DSB — Vehicle & Driver Management System`;
   }
 
   /* -------------------------------------------------------------------
