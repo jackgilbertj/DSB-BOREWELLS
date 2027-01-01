@@ -7271,9 +7271,12 @@
     { id: 'r11', label: '1200 – 1300 ft', defaultQty: 100, kind: 'slab' },
     { id: 'r12', label: '1300 – 1400 ft', defaultQty: 100, kind: 'slab' },
     { id: 'r13', label: '1400 – 1500 ft', defaultQty: 100, kind: 'slab' },
-    { id: 'pvc1', label: 'PVC', defaultQty: 100, kind: 'pvc' },
-    { id: 'pvc2', label: 'PVC', defaultQty: 100, kind: 'pvc' },
-    { id: 'pvc3', label: 'PVC', defaultQty: 100, kind: 'pvc' },
+    { id: 'pvc1', label: 'PVC', defaultSub: '7', defaultQty: 100, kind: 'pvc' },
+    { id: 'pvc2', label: 'PVC', defaultSub: '8', defaultQty: 100, kind: 'pvc' },
+    { id: 'pvc3', label: 'PVC', defaultSub: '10', defaultQty: 100, kind: 'pvc' },
+    { id: 'ms1', label: 'MS Pipe', defaultSub: '', defaultQty: 100, kind: 'ms' },
+    { id: 'ms2', label: 'MS Collar', defaultSub: '', defaultQty: 100, kind: 'ms' },
+    { id: 'ms3', label: 'MS Welding', defaultSub: '', defaultQty: 100, kind: 'ms' },
     { id: 'ex1', label: 'Extra Hour', defaultQty: 0, kind: 'extra' }
   ];
 
@@ -7385,6 +7388,7 @@
           <select class="form-control form-control-sm" data-tpl-row-kind="${idx}">
             <option value="slab" ${r.kind === 'slab' ? 'selected' : ''}>Depth Slab</option>
             <option value="pvc" ${r.kind === 'pvc' ? 'selected' : ''}>PVC Inch</option>
+            <option value="ms" ${r.kind === 'ms' ? 'selected' : ''}>MS / Optional Note</option>
             <option value="extra" ${r.kind === 'extra' ? 'selected' : ''}>Extra Hour</option>
           </select>
           <button type="button" class="btn btn-danger-outline btn-sm" data-tpl-row-remove="${idx}">Remove</button>
@@ -7430,6 +7434,7 @@
     tempTemplateRows = tpl.rows.map((r) => ({
       id: r.id || uid('row'),
       label: r.label || '',
+      defaultSub: r.defaultSub || '',
       defaultQty: Number(r.defaultQty || 0),
       kind: r.kind || 'slab'
     }));
@@ -7633,8 +7638,9 @@
         .map((r) => ({
           id: r.id || uid('row'),
           label: (r.label || '').trim(),
+          defaultSub: r.defaultSub || '',
           defaultQty: Math.max(0, Number(r.defaultQty || 0)),
-          kind: r.kind === 'pvc' || r.kind === 'extra' ? r.kind : 'slab'
+          kind: r.kind === 'pvc' || r.kind === 'extra' || r.kind === 'ms' ? r.kind : 'slab'
         }))
         .filter((r) => r.label.length > 0);
       const cleanedCustomFields = tempTemplateCustomFields
@@ -7753,11 +7759,26 @@
               <td>
                 <span class="bill-pvc-label">
                   <span>${escapeHtml(r.label || 'PVC')}</span>
-                  <input type="text" class="form-control form-control-sm bill-pvc-inch" data-row-pvc-inch="${idx}" placeholder="__" aria-label="${escapeHtml(r.label)} inch size">
+                  <input type="text" class="form-control form-control-sm bill-pvc-inch" data-row-pvc-inch="${idx}" placeholder="__" value="${escapeHtml(r.defaultSub || '')}" aria-label="${escapeHtml(r.label)} inch size">
                   <span>inch</span>
                 </span>
               </td>
               <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-qty="${idx}" min="0" step="any" value="${Number(r.defaultQty || 0)}" aria-label="${escapeHtml(r.label)} quantity"></td>
+              <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-rate="${idx}" min="0" step="any" placeholder="0" aria-label="${escapeHtml(r.label)} rate"></td>
+              <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-amount="${idx}" min="0" step="any" value="0" aria-label="${escapeHtml(r.label)} amount"></td>
+            </tr>`;
+          }
+          if (r.kind === 'ms') {
+            return `<tr data-bill-row="${idx}" data-row-kind="ms">
+              <td>
+                <span class="bill-pvc-label">
+                  <strong>${escapeHtml(r.label)}</strong>
+                  <span>(</span>
+                  <input type="text" class="form-control form-control-sm bill-pvc-inch" data-row-sub="${idx}" placeholder="__" value="${escapeHtml(r.defaultSub || '')}" aria-label="${escapeHtml(r.label)} optional note">
+                  <span>)</span>
+                </span>
+              </td>
+              <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-qty="${idx}" min="0" step="any" value="${r.defaultQty ? Number(r.defaultQty) : ''}" placeholder="0" aria-label="${escapeHtml(r.label)} quantity"></td>
               <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-rate="${idx}" min="0" step="any" placeholder="0" aria-label="${escapeHtml(r.label)} rate"></td>
               <td><input type="number" class="form-control form-control-sm bill-num-input" data-row-amount="${idx}" min="0" step="any" value="0" aria-label="${escapeHtml(r.label)} amount"></td>
             </tr>`;
@@ -7881,6 +7902,10 @@
           const inch = ($(`[data-row-pvc-inch="${idx}"]`)?.value || '').trim();
           const pvcLabel = inch ? `${r.label || 'PVC'} ${inch} inch` : (r.label || 'PVC');
           lines.push(`${pvcLabel}: ${qty} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
+        } else if (r.kind === 'ms') {
+          const sub = ($(`[data-row-sub="${idx}"]`)?.value || '').trim();
+          const msLabel = sub ? `${r.label} (${sub})` : r.label;
+          lines.push(`${msLabel}: ${qty} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
         } else {
           lines.push(`${r.label}: ${qty} x ${rate} = Rs. ${amt.toLocaleString('en-IN')}`);
         }
@@ -8033,6 +8058,9 @@
           if (r.kind === 'pvc') {
             const inch = ($(`[data-row-pvc-inch="${idx}"]`)?.value || '').trim();
             labelText = inch ? `${r.label || 'PVC'} ${inch} inch` : (r.label || 'PVC');
+          } else if (r.kind === 'ms') {
+            const sub = ($(`[data-row-sub="${idx}"]`)?.value || '').trim();
+            labelText = sub ? `${r.label} (${sub})` : r.label;
           }
           doc.text(labelText, 48, y);
           doc.text(String(qty), 260, y, { align: 'right' });
